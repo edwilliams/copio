@@ -1,0 +1,449 @@
+-- allium: 3
+-- Copio Phone-to-Desktop Handoff Session specification
+-- Distilled from: js/services/handoff-session.js
+-- Scope: Ephemeral E2EE pairing, chunked page streaming, reconnection,
+--        expiry, and teardown for a single host/sender handoff session.
+
+------------------------------------------------------------
+-- Config
+------------------------------------------------------------
+
+config {
+    default_chunk_size_bytes: Integer = 65536
+    default_ttl: Duration = 10.minutes
+}
+
+------------------------------------------------------------
+-- Entities
+------------------------------------------------------------
+
+entity HandoffToken {
+    session_id: String
+    peer_id: String
+    host_public_key: String
+    expires_at: Timestamp
+
+    is_expired: expires_at <= now
+}
+
+entity HandoffSession {
+    role: host | sender
+    state: idle | waiting | connecting | connected | sending | receiving | disconnected | complete | expired | error | closed
+    token: HandoffToken?
+    shared_key_established: Boolean
+    transport_connected: Boolean
+
+    transfers: PageTransfer with session = this
+    in_progress_transfers: transfers where status = in_progress
+    assembled_transfers: transfers where status = assembled
+
+    is_connected:
+        state in {connected, receiving, sending}
+        or (state = complete and shared_key_established and transport_connected)
+
+    transitions state {
+        idle -> waiting
+        idle -> connecting
+        idle -> expired
+        idle -> disconnected
+        idle -> error
+        idle -> closed
+        waiting -> connected
+        waiting -> expired
+        waiting -> disconnected
+        waiting -> error
+        waiting -> closed
+        connecting -> connected
+        connecting -> expired
+        connecting -> disconnected
+        connecting -> error
+        connecting -> closed
+        connected -> sending
+        connected -> receiving
+        connected -> complete
+        connected -> disconnected
+        connected -> error
+        connected -> closed
+        sending -> connected
+        sending -> disconnected
+        sending -> error
+        sending -> closed
+        receiving -> connected
+        receiving -> disconnected
+        receiving -> error
+        receiving -> closed
+        disconnected -> connecting
+        disconnected -> expired
+        disconnected -> error
+        disconnected -> closed
+        complete -> sending
+        complete -> receiving
+        complete -> closed
+        expired -> closed
+        error -> closed
+        terminal: closed
+    }
+}
+
+entity PageTransfer {
+    session: HandoffSession
+    page_id: String
+    page_index: Integer
+    mime_type: String
+    total_bytes: Integer
+    total_chunks: Integer
+    received_chunks: Integer
+    received_bytes: Integer
+    status: in_progress | assembled
+
+    transitions status {
+        in_progress -> assembled
+        terminal: assembled
+    }
+}
+
+------------------------------------------------------------
+-- Rules
+------------------------------------------------------------
+
+-- 1. Host initialization & token expiry
+
+rule HostStartsSession {
+    when: HostStartsSession(session, session_id, peer_id, host_public_key)
+
+    requires: session.role = host
+    requires: session.state = idle
+
+    ensures:
+        let token = HandoffToken.created(
+            session_id: session_id,
+            peer_id: peer_id,
+            host_public_key: host_public_key,
+            expires_at: now + config.default_ttl
+        )
+        session.token = token
+        session.state = waiting
+}
+
+rule WaitingHostSessionExpires {
+    when: session: HandoffSession.token.expires_at <= now
+
+    requires: session.role = host
+    requires: session.state in {idle, waiting}
+
+    ensures: session.state = expired
+}
+
+-- 2. E2EE handshake & pairing
+
+rule SenderStartsSession {
+    when: SenderStartsSession(sender, token)
+
+    requires: sender.role = sender
+    requires: sender.state = idle
+    requires: sender.transport_connected
+    requires: not token.is_expired
+
+    ensures: sender.token = token
+    ensures: sender.shared_key_established = true
+    ensures: sender.state = connecting
+}
+
+rule SenderRejectsExpiredToken {
+    when: SenderStartsSession(sender, token)
+
+    requires: sender.role = sender
+    requires: sender.state = idle
+    requires: token.is_expired
+
+    ensures: sender.state = expired
+}
+
+rule HostAcceptsHandshake {
+    when: HandshakeInitReceived(host, session_id)
+
+    requires: host.role = host
+    requires: host.state = waiting
+    requires: exists host.token
+    requires: session_id = host.token.session_id
+    requires: not host.token.is_expired
+
+    ensures: host.shared_key_established = true
+    ensures: host.state = connected
+}
+
+rule HostRejectsExpiredHandshake {
+    when: HandshakeInitReceived(host, session_id)
+
+    requires: host.role = host
+    requires: host.state = waiting
+    requires: exists host.token
+    requires: session_id = host.token.session_id
+    requires: host.token.is_expired
+
+    ensures: host.state = expired
+}
+
+rule SenderReceivesHandshakeAck {
+    when: HandshakeAckReceived(sender)
+
+    requires: sender.role = sender
+    requires: sender.state = connecting
+    requires: sender.shared_key_established
+
+    ensures: sender.state = connected
+}
+
+-- 3. Transport interruption & sender reconnection
+
+rule TransportDrops {
+    when: TransportClosed(session)
+
+    requires: session.state not in {closed, complete, expired, error}
+
+    ensures: session.transport_connected = false
+    ensures: session.state = disconnected
+}
+
+rule SenderReconnects {
+    when: SenderReconnects(sender)
+
+    requires: sender.role = sender
+    requires: sender.state = disconnected
+    requires: exists sender.token
+    requires: not sender.token.is_expired
+    requires: sender.transport_connected
+
+    ensures: sender.shared_key_established = true
+    ensures: sender.state = connecting
+}
+
+rule SenderReconnectRejectedWhenExpired {
+    when: SenderReconnects(sender)
+
+    requires: sender.role = sender
+    requires: sender.state = disconnected
+    requires: exists sender.token
+    requires: sender.token.is_expired
+
+    ensures: sender.state = expired
+}
+
+-- 4. Encrypted chunked page transfer
+
+rule SenderBeginsPageTransfer {
+    when: SenderSendsPage(sender)
+
+    requires: sender.role = sender
+    requires: sender.is_connected
+    requires: sender.shared_key_established
+
+    ensures: sender.state = sending
+}
+
+rule SenderFinishesPageTransfer {
+    when: SenderFinishesPage(sender)
+
+    requires: sender.role = sender
+    requires: sender.state = sending
+
+    ensures: sender.state = connected
+}
+
+rule HostStartsReceivingPage {
+    when: PageStartReceived(host, page_id, page_index, mime_type, total_bytes, total_chunks)
+
+    requires: host.role = host
+    requires: host.state in {connected, complete}
+    requires: host.shared_key_established
+    requires: total_chunks >= 1
+
+    ensures:
+        PageTransfer.created(
+            session: host,
+            page_id: page_id,
+            page_index: page_index,
+            mime_type: mime_type,
+            total_bytes: total_bytes,
+            total_chunks: total_chunks,
+            received_chunks: 0,
+            received_bytes: 0,
+            status: in_progress
+        )
+        host.state = receiving
+}
+
+rule HostReceivesPageChunk {
+    when: PageChunkReceived(host, transfer, chunk_bytes)
+
+    requires: host.role = host
+    requires: host.state = receiving
+    requires: host.shared_key_established
+    requires: transfer.session = host
+    requires: transfer.status = in_progress
+    requires: chunk_bytes >= 0
+
+    ensures: transfer.received_chunks = transfer.received_chunks + 1
+    ensures: transfer.received_bytes = transfer.received_bytes + chunk_bytes
+}
+
+rule HostCompletesPage {
+    when: PageEndReceived(host, transfer)
+
+    requires: host.role = host
+    requires: host.state = receiving
+    requires: host.shared_key_established
+    requires: transfer.session = host
+    requires: transfer.status = in_progress
+
+    ensures: transfer.status = assembled
+    ensures: host.state = connected
+}
+
+-- 5. Session completion, failure, and teardown
+
+rule SenderCompletesSession {
+    when: SenderCompletesSession(sender)
+
+    requires: sender.role = sender
+    requires: sender.state = connected
+    requires: sender.shared_key_established
+
+    ensures: sender.state = complete
+}
+
+rule HostReceivesSessionComplete {
+    when: SessionCompleteReceived(host)
+
+    requires: host.role = host
+    requires: host.state = connected
+    requires: host.shared_key_established
+
+    ensures: host.state = complete
+}
+
+rule SessionFails {
+    when: ProtocolErrorOccurred(session)
+
+    requires: session.state not in {closed, complete, expired, error}
+
+    ensures: session.state = error
+}
+
+rule CloseSession {
+    when: SessionClosed(session)
+
+    requires: session.state != closed
+
+    ensures: session.shared_key_established = false
+    ensures: session.transport_connected = false
+    ensures: session.state = closed
+}
+
+------------------------------------------------------------
+-- Invariants
+------------------------------------------------------------
+
+invariant ClosedSessionHasNoKey {
+    for session in HandoffSessions:
+        session.state = closed implies not session.shared_key_established
+}
+
+invariant ActiveTransferRequiresSharedKey {
+    for session in HandoffSessions:
+        session.state in {sending, receiving} implies session.shared_key_established
+}
+
+------------------------------------------------------------
+-- Actor Declarations
+------------------------------------------------------------
+
+actor HostClient {
+    identified_by: HandoffSession where role = host
+}
+
+actor SenderClient {
+    identified_by: HandoffSession where role = sender
+}
+
+------------------------------------------------------------
+-- Surfaces
+------------------------------------------------------------
+
+surface HostSessionBoundary {
+    facing host: HostClient
+
+    exposes:
+        host.state
+        host.token
+        host.is_connected
+        host.in_progress_transfers
+        host.assembled_transfers
+
+    provides:
+        HostStartsSession(host, session_id, peer_id, host_public_key)
+            when host.state = idle
+        HandshakeInitReceived(host, session_id)
+            when host.state = waiting
+        PageStartReceived(host, page_id, page_index, mime_type, total_bytes, total_chunks)
+            when host.state in {connected, complete}
+        PageChunkReceived(host, transfer, chunk_bytes)
+            when host.state = receiving
+        PageEndReceived(host, transfer)
+            when host.state = receiving
+        SessionCompleteReceived(host)
+            when host.state = connected
+        TransportClosed(host)
+            when host.state not in {closed, complete, expired, error}
+        ProtocolErrorOccurred(host)
+            when host.state not in {closed, complete, expired, error}
+        SessionClosed(host)
+            when host.state != closed
+
+    timeout:
+        WaitingHostSessionExpires
+
+    @guarantee EndToEndEncryption
+        -- All page metadata, binary chunks, and completion payloads are
+        -- encrypted with the ECDH-derived shared AES-GCM key.
+}
+
+surface SenderSessionBoundary {
+    facing sender: SenderClient
+
+    exposes:
+        sender.state
+        sender.token
+        sender.is_connected
+
+    provides:
+        SenderStartsSession(sender, token)
+            when sender.state = idle
+        HandshakeAckReceived(sender)
+            when sender.state = connecting
+        SenderReconnects(sender)
+            when sender.state = disconnected
+        SenderSendsPage(sender)
+            when sender.is_connected
+        SenderFinishesPage(sender)
+            when sender.state = sending
+        SenderCompletesSession(sender)
+            when sender.state = connected
+        TransportClosed(sender)
+            when sender.state not in {closed, complete, expired, error}
+        ProtocolErrorOccurred(sender)
+            when sender.state not in {closed, complete, expired, error}
+        SessionClosed(sender)
+            when sender.state != closed
+
+    @guarantee SingleSessionEphemerality
+        -- Closing a session wipes its key material and transport reference.
+}
+
+------------------------------------------------------------
+-- Open Questions
+------------------------------------------------------------
+
+open question "Should HostCompletesPage require received_chunks = total_chunks and received_bytes = total_bytes before assembling the page blob?"
+open question "Should HostStartsSession reject being called on a host session that is not in idle state?"
+open question "If multiple PageTransfers are ever interleaved on a host, should state remain receiving until in_progress_transfers is empty?"
