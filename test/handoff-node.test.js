@@ -13,6 +13,7 @@ import {
 } from '../js/services/handoff-crypto.js';
 import {
   HandoffSession,
+  LoopbackTransport,
   randomHandoffId,
   encodeSessionToken,
   decodeSessionToken,
@@ -186,4 +187,173 @@ test('HandoffSession loopback streaming: streams multi-page payload with 64KB ch
   sender.close();
   assert.strictEqual(host.state, 'closed');
   assert.strictEqual(sender.state, 'closed');
+});
+
+test('HandoffSession host rejects page_end when chunks are missing', async () => {
+  const [hostTransport, senderTransport] = LoopbackTransport.createPair();
+  const host = new HandoffSession({ role: 'host', transport: hostTransport });
+  const { token } = await host.startHost({ baseUrl: 'https://copio.netlify.app/scan' });
+
+  // Manually perform sender ECDH handshake so we can craft a partial page transfer
+  const senderKeys = await generateEcdhKeyPair();
+  const senderPubKey = await exportPublicKey(senderKeys.publicKey);
+  const hostPubKey = await importPublicKey(token.pubKey);
+  const sharedKey = await deriveSharedKey(senderKeys.privateKey, hostPubKey);
+
+  const hostErrors = [];
+  const hostPages = [];
+  host.on('error', (err) => hostErrors.push(err));
+  host.on('page', (p) => hostPages.push(p));
+
+  const connected = new Promise((resolve) => {
+    host.on('stateChange', (s) => {
+      if (s === 'connected') resolve();
+    });
+  });
+
+  senderTransport.send({
+    type: 'handshake_init',
+    sessionId: token.sessionId,
+    senderPubKey,
+  });
+  await connected;
+
+  // Send page_start expecting 2 chunks (20 bytes), then only send chunk 0, then page_end
+  const startEnc = await encryptPayload(sharedKey, {
+    type: 'page_start',
+    pageId: 'p_incomplete',
+    pageIndex: 0,
+    mimeType: 'image/jpeg',
+    totalBytes: 20,
+    totalChunks: 2,
+    metadata: {},
+  });
+  senderTransport.send({ type: 'envelope', iv: startEnc.iv, ciphertext: startEnc.ciphertext });
+
+  const chunk0Enc = await encryptPayload(sharedKey, new Uint8Array(10));
+  senderTransport.send({
+    type: 'chunk_envelope',
+    pageId: 'p_incomplete',
+    chunkIndex: 0,
+    totalChunks: 2,
+    iv: chunk0Enc.iv,
+    ciphertext: chunk0Enc.ciphertext,
+  });
+
+  const endEnc = await encryptPayload(sharedKey, {
+    type: 'page_end',
+    pageId: 'p_incomplete',
+    totalBytes: 20,
+  });
+  senderTransport.send({ type: 'envelope', iv: endEnc.iv, ciphertext: endEnc.ciphertext });
+
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  assert.strictEqual(hostPages.length, 0);
+  assert.strictEqual(hostErrors.length, 1);
+  assert.match(hostErrors[0].message, /missing chunks/i);
+  assert.strictEqual(host.state, 'error');
+
+  // Closing transport after error must not overwrite 'error' with 'disconnected'
+  hostTransport.close();
+  assert.strictEqual(host.state, 'error');
+
+  host.close();
+});
+
+test('HandoffSession host rejects page_end on byte length mismatch', async () => {
+  const [hostTransport, senderTransport] = LoopbackTransport.createPair();
+  const host = new HandoffSession({ role: 'host', transport: hostTransport });
+  const { token } = await host.startHost({ baseUrl: 'https://copio.netlify.app/scan' });
+
+  const senderKeys = await generateEcdhKeyPair();
+  const senderPubKey = await exportPublicKey(senderKeys.publicKey);
+  const hostPubKey = await importPublicKey(token.pubKey);
+  const sharedKey = await deriveSharedKey(senderKeys.privateKey, hostPubKey);
+
+  const hostErrors = [];
+  const hostPages = [];
+  host.on('error', (err) => hostErrors.push(err));
+  host.on('page', (p) => hostPages.push(p));
+
+  const connected = new Promise((resolve) => {
+    host.on('stateChange', (s) => {
+      if (s === 'connected') resolve();
+    });
+  });
+
+  senderTransport.send({
+    type: 'handshake_init',
+    sessionId: token.sessionId,
+    senderPubKey,
+  });
+  await connected;
+
+  const startEnc = await encryptPayload(sharedKey, {
+    type: 'page_start',
+    pageId: 'p_short',
+    pageIndex: 0,
+    mimeType: 'image/jpeg',
+    totalBytes: 100,
+    totalChunks: 1,
+    metadata: {},
+  });
+  senderTransport.send({ type: 'envelope', iv: startEnc.iv, ciphertext: startEnc.ciphertext });
+
+  // Send only 12 bytes instead of declared 100 bytes
+  const chunk0Enc = await encryptPayload(sharedKey, new Uint8Array(12));
+  senderTransport.send({
+    type: 'chunk_envelope',
+    pageId: 'p_short',
+    chunkIndex: 0,
+    totalChunks: 1,
+    iv: chunk0Enc.iv,
+    ciphertext: chunk0Enc.ciphertext,
+  });
+
+  const endEnc = await encryptPayload(sharedKey, {
+    type: 'page_end',
+    pageId: 'p_short',
+    totalBytes: 100,
+  });
+  senderTransport.send({ type: 'envelope', iv: endEnc.iv, ciphertext: endEnc.ciphertext });
+
+  await new Promise((resolve) => setTimeout(resolve, 50));
+
+  assert.strictEqual(hostPages.length, 0);
+  assert.strictEqual(hostErrors.length, 1);
+  assert.match(hostErrors[0].message, /expected 100 bytes, received 12/i);
+
+  host.close();
+});
+
+test('HandoffSession state guards: startSender without transport and startHost on closed/connected session', async () => {
+  const host = new HandoffSession({ role: 'host' });
+  const { token } = await host.startHost({ baseUrl: 'https://copio.netlify.app/scan' });
+
+  // startSender without transport must throw without mutating state from 'idle'
+  const sender = new HandoffSession({ role: 'sender' });
+  await assert.rejects(() => sender.startSender(token), /Transport must be set/);
+  assert.strictEqual(sender.state, 'idle');
+  assert.strictEqual(sender.token, null);
+
+  // startHost on closed session must throw
+  host.close();
+  assert.strictEqual(host.state, 'closed');
+  await assert.rejects(() => host.startHost(), /Cannot startHost\(\) in state "closed"/);
+
+  // startHost on connected session must throw
+  const pair = await HandoffSession.createLoopbackPair();
+  await new Promise((resolve) => {
+    const check = () => {
+      if (pair.host.isConnected && pair.sender.isConnected) resolve();
+    };
+    pair.host.on('stateChange', check);
+    pair.sender.on('stateChange', check);
+    check();
+  });
+  await assert.rejects(() => pair.host.startHost(), /Cannot startHost\(\) in state "connected"/);
+
+  pair.host.close();
+  pair.sender.close();
 });
