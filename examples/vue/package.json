@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@copio/sdk": "^0.1.8",
+    "@copio/sdk": "^0.1.9",
     "vue": "^3.5.0"
   },
   "devDependencies": {

@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-11-30
+
+### Fixed (CPO-064)
+- Avoided static relative string literal in `ScanicWasmEdgeAdapter` dynamic `import()` so Vite's `vite:import-analysis` resolves `@copio/sdk` chunks cleanly without errors.
+- Included `dist/*.js.map` source maps in the published `@copio/sdk` npm tarball.
+
 ### Changed (CPO-062)
 - Auto-resolved `assetBase` from `import.meta.url` in `sdk/cdn.js` (`dist/cdn.js`) when not explicitly configured, enabling zero-config CDN and self-hosted `dist/` usage.
 - Added cross-origin `Blob` module worker support and `assetBase`-aware inline fallback in `ScanicWasmEdgeAdapter`, plus dynamic `pdf.worker.min.mjs` `workerSrc` resolution in `pdf-utils.js`.
 - Deduplicated runtime worker/WASM/ML assets in `scripts/build-sdk.mjs` so `tesseract-core/`, `scanic-ml/`, and worker scripts live once in `dist/js/lib/` instead of being duplicated in `dist/assets/`.
 - Documented the three official consumption modes (Bundler/npm, CDN pinned to `@copio/sdk@1`, and Zero-build self-hosted) in `README.md`.
-
 ## [0.1.8] - 2026-11-19
 
 ### Fixed
@@ -69,7 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial `@copio/sdk` release (`<copio-scanner>`, `CopioEngine`, Ports & Adapters, Tesseract WASM OCR, PDFKit / Searchable PDF export, and P2P Sync).
 
-[Unreleased]: https://github.com/edwilliams/copio/compare/v0.1.8...HEAD
+[Unreleased]: https://github.com/edwilliams/copio/compare/v0.1.9...HEAD
+[0.1.9]: https://github.com/edwilliams/copio/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/edwilliams/copio/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/edwilliams/copio/releases/tag/v0.1.7
 [0.1.6]: https://github.com/edwilliams/copio/releases/tag/v0.1.6
