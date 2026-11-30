@@ -454,6 +454,7 @@ export class HandoffSession {
   }
 
   #fail(error) {
+    if (this.#state === 'closed') return;
     const err = error instanceof Error ? error : new Error(String(error));
     this.#setState('error');
     this.#emit('error', err);
@@ -473,7 +474,12 @@ export class HandoffSession {
       });
     });
     transport.onClose(() => {
-      if (this.#state !== 'closed' && this.#state !== 'complete') {
+      if (
+        this.#state !== 'closed' &&
+        this.#state !== 'complete' &&
+        this.#state !== 'expired' &&
+        this.#state !== 'error'
+      ) {
         this.#setState('disconnected');
       }
     });
@@ -528,6 +534,14 @@ export class HandoffSession {
   async startHost(params = {}) {
     if (this.#role !== 'host') {
       throw new Error('startHost() can only be called on a host session');
+    }
+    if (
+      this.#state === 'closed' ||
+      this.#state === 'connected' ||
+      this.#state === 'receiving' ||
+      this.#state === 'sending'
+    ) {
+      throw new Error(`Cannot startHost() in state "${this.#state}"`);
     }
 
     this.#keyPair = await generateEcdhKeyPair();
@@ -586,6 +600,9 @@ export class HandoffSession {
       this.#setState('expired');
       throw new Error('Handoff session has expired');
     }
+    if (!this.#transport) {
+      throw new Error('Transport must be set before starting sender');
+    }
 
     this.#sessionToken = token;
     this.#setState('connecting');
@@ -597,10 +614,6 @@ export class HandoffSession {
     // Derive shared secret using host's public key from token
     const hostPubKey = await importPublicKey(token.pubKey);
     this.#sharedKey = await deriveSharedKey(this.#keyPair.privateKey, hostPubKey);
-
-    if (!this.#transport) {
-      throw new Error('Transport must be set before starting sender');
-    }
 
     // Send unencrypted initial handshake message carrying sender's public key
     this.#transport.send({
@@ -633,6 +646,10 @@ export class HandoffSession {
       this.#transport.reconnect();
     }
 
+    if (!this.#transport || this.#transport.isClosed) {
+      throw new Error('Cannot reconnect without active transport');
+    }
+
     this.#setState('connecting');
 
     if (!this.#keyPair) {
@@ -641,10 +658,6 @@ export class HandoffSession {
     const senderPubKeyB64 = await exportPublicKey(this.#keyPair.publicKey);
     const hostPubKey = await importPublicKey(this.#sessionToken.pubKey);
     this.#sharedKey = await deriveSharedKey(this.#keyPair.privateKey, hostPubKey);
-
-    if (!this.#transport || this.#transport.isClosed) {
-      throw new Error('Cannot reconnect without active transport');
-    }
 
     this.#transport.send({
       type: 'handshake_init',
@@ -841,7 +854,14 @@ export class HandoffSession {
         throw new Error(`Received chunk for unknown page: ${msg.pageId}`);
       }
 
+      if (!Number.isInteger(msg.chunkIndex) || msg.chunkIndex < 0 || msg.chunkIndex >= pageInfo.chunks.length) {
+        throw new Error(`Invalid chunk index ${msg.chunkIndex} for page: ${msg.pageId}`);
+      }
+
       const chunkBytes = await decryptPayload(this.#sharedKey, msg.iv, msg.ciphertext);
+      if (pageInfo.chunks[msg.chunkIndex]) {
+        pageInfo.receivedBytes -= pageInfo.chunks[msg.chunkIndex].length;
+      }
       pageInfo.chunks[msg.chunkIndex] = chunkBytes;
       pageInfo.receivedBytes += chunkBytes.length;
 
@@ -882,6 +902,21 @@ export class HandoffSession {
           throw new Error(`Received page_end for unknown page: ${payload.pageId}`);
         }
 
+        const missingChunk = pageInfo.chunks.some((c) => !(c instanceof Uint8Array));
+        if (missingChunk) {
+          this.#incomingPages.delete(payload.pageId);
+          throw new Error(`Incomplete page transfer for ${payload.pageId}: missing chunks`);
+        }
+        if (
+          typeof pageInfo.start.totalBytes === 'number' &&
+          pageInfo.receivedBytes !== pageInfo.start.totalBytes
+        ) {
+          this.#incomingPages.delete(payload.pageId);
+          throw new Error(
+            `Incomplete page transfer for ${payload.pageId}: expected ${pageInfo.start.totalBytes} bytes, received ${pageInfo.receivedBytes}`
+          );
+        }
+
         const mimeType = pageInfo.start.mimeType || 'image/jpeg';
         let blob;
         if (typeof globalThis.Blob === 'function') {
@@ -909,7 +944,9 @@ export class HandoffSession {
         this.#receivedPages.push(pageResult);
         this.#incomingPages.delete(payload.pageId);
         this.#emit('page', pageResult);
-        this.#setState('connected');
+        if (this.#incomingPages.size === 0) {
+          this.#setState('connected');
+        }
         return;
       }
 
