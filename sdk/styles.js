@@ -1071,16 +1071,17 @@ export const scannerCss = `
 .copio-commercial-badge {
   position: absolute;
   top: 2px;
-  right: 3px;
+  right: 2px;
+  z-index: 1;
   font-size: 8px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.04em;
   line-height: 1;
   padding: 2px 4px;
   border-radius: 4px;
-  background: rgba(56, 189, 248, 0.18);
-  color: var(--copio-color-primary);
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: var(--copio-color-primary);
+  color: var(--copio-color-primary-contrast);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   pointer-events: none;
 }
 
