@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (CPO-052, CPO-053)
+- Offline Ed25519 licence key format (`copio_lic_v1.<payload>.<sig>`), zero-dependency WebCrypto verifier (`sdk/license-token.js`), and CLI keygen/issuer/verifier (`scripts/license/issue.mjs`).
+- Exported `LicenseManager` from `@copio/sdk` and `@copio/sdk/core` with offline signature, tier, and perpetual `updatesUntil` verification (`LicenseManager.setLicenseKey(key)` globally and `<copio-scanner license-key="...">` / `CopioEngine` per instance), friendly console diagnostics, and safe degradation to `'community'` mode.
+
 ## [0.1.9] - 2026-11-30
 
 ### Fixed (CPO-064)

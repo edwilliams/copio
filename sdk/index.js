@@ -11,8 +11,9 @@
 export { CopioScanner } from './scanner.js';
 export { CopioHandoff } from './handoff.js';
 
-// ── Public: Headless Engine, Events & Domain Models ──────────────────────────
+// ── Public: Headless Engine, Licensing, Events & Domain Models ───────────────
 export { CopioEngine } from './core.js';
+export { LicenseManager } from './license.js';
 export { COPIO_EVENTS } from './events.js';
 export { VERSION } from './version.js';
 export { Document, Page, ScanSession } from './models.js';

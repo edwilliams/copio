@@ -7,6 +7,7 @@
  */
 import {
   CopioEngine,
+  LicenseManager,
   cropRectToQuad,
   quadToCropRect,
   quadRotatedToOriginal,
@@ -217,6 +218,7 @@ export class CopioScanner extends BaseElement {
 
     // Initialize engine & run migrations
     if (this.#engine) {
+      this.#engine.licenseManager?.reportIfUnlicensed();
       this.#engine.init().catch((err) => {
         console.error('[CopioScanner] Engine initialization failed:', err);
       });
@@ -2586,20 +2588,46 @@ export class CopioScanner extends BaseElement {
   }
 
   /**
-   * License key (currently a documented no-op reserved for future commercial licensing).
+   * Effective licence key (instance `license-key` attribute/property, or global `LicenseManager` key).
    * @returns {string}
    */
   get licenseKey() {
-    return this.#engine ? this.#engine.licenseKey : '';
+    return this.#engine ? this.#engine.licenseKey : LicenseManager.getLicenseKey();
   }
 
   /**
-   * Set license key (currently a documented no-op reserved for future commercial licensing).
-   * @param {string} val
+   * Set (or clear) the per-instance licence key and trigger offline Ed25519 verification.
+   * Never throws; invalid or expired keys degrade safely to Community mode.
+   * @param {string | null | undefined} val
    */
   set licenseKey(val) {
-    this.#syncAttr('license-key', String(val || ''));
+    const strVal = val === null || val === undefined ? '' : String(val);
+    this.#syncAttr('license-key', strVal);
     if (this.#engine) this.#engine.licenseKey = val;
+  }
+
+  /**
+   * Current offline licence verification status snapshot for this scanner instance.
+   * @returns {import('./license.js').LicenseStatus}
+   */
+  get licenseStatus() {
+    return this.#engine ? this.#engine.licenseStatus : LicenseManager.getStatus();
+  }
+
+  /**
+   * Effective licence tier for this scanner instance (`'community' | 'indie' | 'pro' | 'enterprise'`).
+   * @returns {import('./license.js').EffectiveLicenseTier}
+   */
+  get licenseTier() {
+    return this.#engine ? this.#engine.licenseTier : LicenseManager.getTier();
+  }
+
+  /**
+   * Resolves once any in-flight offline licence verification completes. Never rejects.
+   * @returns {Promise<import('./license.js').LicenseStatus>}
+   */
+  whenLicenseReady() {
+    return this.#engine ? this.#engine.whenLicenseReady() : LicenseManager.whenReady();
   }
 
   #syncAttr(name, val) {
