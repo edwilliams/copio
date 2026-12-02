@@ -238,14 +238,18 @@ describe('CPO-055: "Powered by Copio" Watermark in <copio-handoff>', () => {
     container.remove();
   });
 
-  it('renders the "Powered by Copio" badge at the bottom of <copio-handoff> in Community mode without overlapping controls', async () => {
+  it('renders the "Powered by Copio" badge flush at the bottom of <copio-handoff> in Community mode without overlapping controls', async () => {
     const frame = document.createElement('div');
     frame.style.position = 'relative';
     frame.style.width = '420px';
-    frame.style.height = '640px';
+    frame.style.minHeight = '640px';
+    frame.style.display = 'flex';
+    frame.style.flexDirection = 'column';
     container.appendChild(frame);
 
     const handoff = document.createElement('copio-handoff');
+    handoff.style.minHeight = '640px';
+    handoff.style.flex = '1';
     handoff.setAttribute('transport', 'loopback');
     frame.appendChild(handoff);
 
@@ -256,11 +260,12 @@ describe('CPO-055: "Powered by Copio" Watermark in <copio-handoff>', () => {
     expect(link).to.exist;
     expect(link.getAttribute('href')).to.equal('https://copio.netlify.app');
 
-    const frameRect = frame.getBoundingClientRect();
+    const handoffRect = handoff.getBoundingClientRect();
     const wmRect = watermark.getBoundingClientRect();
     expect(wmRect.width).to.be.greaterThan(0);
     expect(wmRect.height).to.be.greaterThan(0);
-    expect(wmRect.bottom).to.be.at.most(frameRect.bottom + 1);
+    // Watermark must sit flush at the bottom floor of <copio-handoff> (no trailing gap)
+    expect(Math.abs(handoffRect.bottom - wmRect.bottom)).to.be.at.most(2);
 
     const uploadBtn = handoff.shadowRoot.querySelector('.copio-handoff-upload-btn');
     expect(uploadBtn).to.exist;

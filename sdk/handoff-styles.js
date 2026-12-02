@@ -9,7 +9,8 @@
 export const handoffCss = `
 :host {
   all: initial;
-  display: block;
+  display: flex;
+  flex-direction: column;
   position: relative;
   width: 100%;
   height: 100%;
@@ -92,6 +93,7 @@ export const handoffCss = `
 .copio-handoff-shell {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   width: 100%;
   min-height: 100%;
   background-color: var(--copio-color-bg);
