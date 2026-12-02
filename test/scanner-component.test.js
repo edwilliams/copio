@@ -1,6 +1,7 @@
 import { expect } from '@esm-bundle/chai';
 import '../sdk/index.js';
 import { COPIO_EVENTS } from '../sdk/events.js';
+import { enableTestCommercialLicense } from './mocks/test-license.js';
 
 async function createTestImageFile(name = 'test-doc.png', width = 100, height = 140, color = '#2563eb') {
   const canvas = document.createElement('canvas');
@@ -228,21 +229,26 @@ describe('CPO-034: <copio-scanner> Embeddable Custom Element', () => {
     });
 
     it('toggles Sauvola adaptive B&W filter reversibly', async () => {
-      const scanner = document.createElement('copio-scanner');
-      fixtureContainer.appendChild(scanner);
+      const lic = await enableTestCommercialLicense();
+      try {
+        const scanner = document.createElement('copio-scanner');
+        fixtureContainer.appendChild(scanner);
 
-      const file = await createTestImageFile('filter-test.png', 100, 100);
-      await scanner.addFiles([file]);
+        const file = await createTestImageFile('filter-test.png', 100, 100);
+        await scanner.addFiles([file]);
 
-      await scanner.toggleActivePageBw();
+        await scanner.toggleActivePageBw();
 
-      let [page] = await scanner.getPages();
-      expect(page.edits.filter).to.equal('bw');
+        let [page] = await scanner.getPages();
+        expect(page.edits.filter).to.equal('bw');
 
-      // Toggle off
-      await scanner.toggleActivePageBw();
-      [page] = await scanner.getPages();
-      expect(page.edits.filter).to.equal('none');
+        // Toggle off
+        await scanner.toggleActivePageBw();
+        [page] = await scanner.getPages();
+        expect(page.edits.filter).to.equal('none');
+      } finally {
+        lic.restore();
+      }
     });
 
     it('activates crop overlay with 48px hit handles and toggles back', async () => {
@@ -512,48 +518,53 @@ describe('CPO-034: <copio-scanner> Embeddable Custom Element', () => {
     });
 
     it('toggles Sauvola adaptive threshold B&W filter and updates stage image', async () => {
-      const scanner = document.createElement('copio-scanner');
-      scanner.setAttribute('mode', 'single');
-      fixtureContainer.appendChild(scanner);
+      const lic = await enableTestCommercialLicense();
+      try {
+        const scanner = document.createElement('copio-scanner');
+        scanner.setAttribute('mode', 'single');
+        fixtureContainer.appendChild(scanner);
 
-      const file = await createTestImageFile('filter-test.png', 100, 140, '#2563eb');
-      await scanner.addFiles([file]);
+        const file = await createTestImageFile('filter-test.png', 100, 140, '#2563eb');
+        await scanner.addFiles([file]);
 
-      const stageImg = scanner.shadowRoot.querySelector('#stage-img');
-      const initialSrc = stageImg.src;
+        const stageImg = scanner.shadowRoot.querySelector('#stage-img');
+        const initialSrc = stageImg.src;
 
-      const initialPages = await scanner.getPages();
-      const origUrl = initialPages[0].originalSrc;
-      expect(origUrl).to.exist;
+        const initialPages = await scanner.getPages();
+        const origUrl = initialPages[0].originalSrc;
+        expect(origUrl).to.exist;
 
-      const btnBw = scanner.shadowRoot.querySelector('#btn-filter-bw');
-      expect(btnBw).to.exist;
+        const btnBw = scanner.shadowRoot.querySelector('#btn-filter-bw');
+        expect(btnBw).to.exist;
 
-      // Turn B&W on
-      btnBw.click();
-      let pages;
-      for (let i = 0; i < 20; i++) {
+        // Turn B&W on
+        btnBw.click();
+        let pages;
+        for (let i = 0; i < 20; i++) {
+          pages = await scanner.getPages();
+          if (pages[0]?.edits?.filter === 'bw') break;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+
         pages = await scanner.getPages();
-        if (pages[0]?.edits?.filter === 'bw') break;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
+        expect(pages[0].edits.filter).to.equal('bw');
+        expect(stageImg.src).to.not.equal(initialSrc);
+        expect(pages[0].originalSrc).to.equal(origUrl);
 
-      pages = await scanner.getPages();
-      expect(pages[0].edits.filter).to.equal('bw');
-      expect(stageImg.src).to.not.equal(initialSrc);
-      expect(pages[0].originalSrc).to.equal(origUrl);
+        // Turn B&W off (restore color)
+        btnBw.click();
+        for (let i = 0; i < 20; i++) {
+          pages = await scanner.getPages();
+          if (pages[0]?.edits?.filter === 'none') break;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
 
-      // Turn B&W off (restore color)
-      btnBw.click();
-      for (let i = 0; i < 20; i++) {
         pages = await scanner.getPages();
-        if (pages[0]?.edits?.filter === 'none') break;
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(pages[0].edits.filter).to.equal('none');
+        expect(pages[0].originalSrc).to.equal(origUrl);
+      } finally {
+        lic.restore();
       }
-
-      pages = await scanner.getPages();
-      expect(pages[0].edits.filter).to.equal('none');
-      expect(pages[0].originalSrc).to.equal(origUrl);
     });
 
     it('enters crop mode, adjusts crop, applies crop, and updates stage image while preserving originalSrc', async () => {
@@ -599,41 +610,46 @@ describe('CPO-034: <copio-scanner> Embeddable Custom Element', () => {
     });
 
     it('preserves rotation and B&W filter in crop mode (WYSIWYG) without reverting to raw original', async () => {
-      const scanner = document.createElement('copio-scanner');
-      scanner.setAttribute('mode', 'single');
-      fixtureContainer.appendChild(scanner);
+      const lic = await enableTestCommercialLicense();
+      try {
+        const scanner = document.createElement('copio-scanner');
+        scanner.setAttribute('mode', 'single');
+        fixtureContainer.appendChild(scanner);
 
-      const file = await createTestImageFile('crop-wysiwyg.png', 120, 160, '#ef4444');
-      await scanner.addFiles([file]);
+        const file = await createTestImageFile('crop-wysiwyg.png', 120, 160, '#ef4444');
+        await scanner.addFiles([file]);
 
-      // 1. Rotate active page
-      await scanner.rotateActivePage();
-      // 2. Apply B&W filter
-      await scanner.toggleActivePageBw();
+        // 1. Rotate active page
+        await scanner.rotateActivePage();
+        // 2. Apply B&W filter
+        await scanner.toggleActivePageBw();
 
-      let pages = await scanner.getPages();
-      expect(pages[0].edits.rotate).to.equal(90);
-      expect(pages[0].edits.filter).to.equal('bw');
-      const rawOriginal = pages[0].originalSrc;
+        let pages = await scanner.getPages();
+        expect(pages[0].edits.rotate).to.equal(90);
+        expect(pages[0].edits.filter).to.equal('bw');
+        const rawOriginal = pages[0].originalSrc;
 
-      // 3. Enter crop mode
-      const btnCrop = scanner.shadowRoot.querySelector('#btn-crop');
-      btnCrop.click();
-      await new Promise((resolve) => setTimeout(resolve, 100));
+        // 3. Enter crop mode
+        const btnCrop = scanner.shadowRoot.querySelector('#btn-crop');
+        btnCrop.click();
+        await new Promise((resolve) => setTimeout(resolve, 100));
 
-      const stageImg = scanner.shadowRoot.querySelector('#stage-img');
-      // In WYSIWYG crop mode, stage image must NOT revert back to raw unrotated color originalSrc
-      expect(stageImg.src).to.not.equal(rawOriginal);
+        const stageImg = scanner.shadowRoot.querySelector('#stage-img');
+        // In WYSIWYG crop mode, stage image must NOT revert back to raw unrotated color originalSrc
+        expect(stageImg.src).to.not.equal(rawOriginal);
 
-      // 4. Apply crop
-      btnCrop.click();
-      await new Promise((resolve) => setTimeout(resolve, 150));
+        // 4. Apply crop
+        btnCrop.click();
+        await new Promise((resolve) => setTimeout(resolve, 150));
 
-      pages = await scanner.getPages();
-      expect(pages[0].edits.crop).to.exist;
-      expect(pages[0].edits.rotate).to.equal(90);
-      expect(pages[0].edits.filter).to.equal('bw');
-      expect(pages[0].originalSrc).to.equal(rawOriginal);
+        pages = await scanner.getPages();
+        expect(pages[0].edits.crop).to.exist;
+        expect(pages[0].edits.rotate).to.equal(90);
+        expect(pages[0].edits.filter).to.equal('bw');
+        expect(pages[0].originalSrc).to.equal(rawOriginal);
+      } finally {
+        lic.restore();
+      }
     });
   });
 });

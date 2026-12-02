@@ -1017,6 +1017,7 @@ export const scannerCss = `
 }
 
 .copio-tool-btn {
+  position: relative;
   appearance: none;
   border: 1px solid var(--copio-color-border);
   background: var(--copio-color-surface-elevated);
@@ -1055,6 +1056,76 @@ export const scannerCss = `
 .copio-tool-btn.danger:hover:not(:disabled) {
   background: rgba(239, 68, 68, 0.16);
   border-color: rgba(239, 68, 68, 0.45);
+}
+
+.copio-tool-btn--locked {
+  opacity: 0.82;
+  border-style: dashed;
+}
+
+.copio-tool-btn--locked:hover:not(:disabled) {
+  opacity: 1;
+  border-color: var(--copio-color-primary);
+}
+
+.copio-commercial-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 1;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--copio-color-primary);
+  color: var(--copio-color-primary-contrast);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.copio-toast-commercial {
+  border: 1px solid rgba(56, 189, 248, 0.35);
+}
+
+.copio-toast-commercial-text {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.copio-toast-commercial-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.copio-btn-toast-upgrade {
+  color: var(--copio-color-primary, #38bdf8);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.copio-btn-toast-upgrade:hover {
+  text-decoration: underline;
+}
+
+.copio-btn-toast-dismiss {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.copio-btn-toast-dismiss:hover {
+  color: #f8fafc;
 }
 
 .copio-toast-region {

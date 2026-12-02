@@ -16,6 +16,150 @@ import { BUILD_DATE } from './version.js';
 export const LICENSE_UPGRADE_URL = 'https://copio.netlify.app/#pricing';
 
 /**
+ * Numeric rank of each licence tier for >= comparison.
+ * @type {Readonly<Record<EffectiveLicenseTier, number>>}
+ */
+const TIER_RANK = Object.freeze({
+  community: 0,
+  indie: 1,
+  pro: 2,
+  enterprise: 3,
+});
+
+/**
+ * Alias normalization table for feature names passed to `isEnabled()` / `isFeatureLicensed()`.
+ * @type {Readonly<Record<string, string>>}
+ */
+const FEATURE_ALIASES = Object.freeze({
+  bw: 'filter',
+  'b&w': 'filter',
+  sauvola: 'filter',
+  'auto-enhance': 'filter',
+  'searchable-pdf': 'pdf-searchable',
+  'pdf_searchable': 'pdf-searchable',
+  'multipage-pdf': 'pdf-multipage',
+  'multi-page-pdf': 'pdf-multipage',
+  'pdf_multipage': 'pdf-multipage',
+  'pdf_import': 'pdf-import',
+  pdfimport: 'pdf-import',
+  theme: 'theming',
+});
+
+/**
+ * Minimum licence tier required for each SDK feature per the Community vs. Commercial split
+ * (`docs/strategy/05-technical-roadmap.md#feature-split-community-vs-commercial`).
+ *
+ * Community features (`'community'`) are always available under AGPL-3.0.
+ * Commercial features (`'indie'`) require any valid commercial licence (`indie`, `pro`, or `enterprise`).
+ *
+ * @type {Readonly<Record<string, EffectiveLicenseTier>>}
+ */
+export const FEATURE_TIERS = Object.freeze({
+  crop: 'community',
+  rotate: 'community',
+  export: 'community',
+  pdf: 'community',
+  theming: 'community',
+  handoff: 'community',
+  'edge-detection': 'community',
+  ocr: 'indie',
+  filter: 'indie',
+  'pdf-searchable': 'indie',
+  'pdf-multipage': 'indie',
+  'pdf-import': 'indie',
+  zip: 'indie',
+  sync: 'indie',
+});
+
+/**
+ * Human-friendly display labels for commercial-gated features (used in UI notices and errors).
+ * @type {Readonly<Record<string, string>>}
+ */
+const FEATURE_LABELS = Object.freeze({
+  ocr: 'Text Recognition (OCR)',
+  filter: 'Sauvola B&W Filter',
+  'pdf-searchable': 'Searchable PDF Export',
+  'pdf-multipage': 'Multi-page PDF Export',
+  'pdf-import': 'Multi-page PDF Import',
+  zip: 'ZIP Export',
+  sync: 'P2P Device Sync',
+});
+
+/**
+ * Normalize a feature identifier to its canonical lowercase key.
+ * @param {string} feature
+ * @returns {string}
+ */
+export function normalizeFeatureName(feature) {
+  const key = String(feature || '').trim().toLowerCase();
+  return FEATURE_ALIASES[key] || key;
+}
+
+/**
+ * Return the minimum licence tier required to use a given feature.
+ * Unknown features default to `'community'` so custom host features are never blocked.
+ * @param {string} feature
+ * @returns {EffectiveLicenseTier}
+ */
+export function getRequiredTierForFeature(feature) {
+  const canonical = normalizeFeatureName(feature);
+  return FEATURE_TIERS[canonical] || 'community';
+}
+
+/**
+ * Compare whether `tier` satisfies `requiredTier`.
+ * @param {EffectiveLicenseTier} tier
+ * @param {EffectiveLicenseTier} requiredTier
+ * @returns {boolean}
+ */
+export function isTierAtLeast(tier, requiredTier) {
+  const actualRank = TIER_RANK[tier] ?? 0;
+  const requiredRank = TIER_RANK[requiredTier] ?? 0;
+  return actualRank >= requiredRank;
+}
+
+/**
+ * Check whether a feature is licensed under the given effective tier.
+ * @param {string} feature
+ * @param {EffectiveLicenseTier} tier
+ * @returns {boolean}
+ */
+export function isFeatureLicensedForTier(feature, tier) {
+  return isTierAtLeast(tier, getRequiredTierForFeature(feature));
+}
+
+/**
+ * Human-readable display label for a feature name.
+ * @param {string} feature
+ * @returns {string}
+ */
+export function getFeatureLabel(feature) {
+  const canonical = normalizeFeatureName(feature);
+  return FEATURE_LABELS[canonical] || canonical;
+}
+
+/**
+ * Create a structured Error for a feature blocked by Community mode licensing.
+ * @param {string} feature
+ * @param {string} [upgradeUrl]
+ * @returns {Error & { code: string, feature: string, requiredTier: EffectiveLicenseTier, upgradeUrl: string }}
+ */
+export function createCommercialLicenseError(feature, upgradeUrl = LICENSE_UPGRADE_URL) {
+  const canonical = normalizeFeatureName(feature);
+  const label = getFeatureLabel(canonical);
+  const requiredTier = getRequiredTierForFeature(canonical);
+  const err = new Error(
+    `Feature "${canonical}" (${label}) requires a Copio Commercial licence. See ${upgradeUrl}`,
+  );
+  return Object.assign(err, {
+    code: 'COMMERCIAL_LICENSE_REQUIRED',
+    feature: canonical,
+    requiredTier,
+    upgradeUrl,
+  });
+}
+
+/**
  * @typedef {'unlicensed' | 'verifying' | 'valid' | 'invalid' | 'expired'} LicenseState
  */
 
@@ -467,6 +611,32 @@ export class LicenseManager {
   }
 
   /**
+   * Check whether the given feature is permitted by this manager's effective licence tier.
+   * @param {string} feature
+   * @returns {boolean}
+   */
+  isFeatureLicensed(feature) {
+    return isFeatureLicensedForTier(feature, this.getTier());
+  }
+
+  /**
+   * Return the minimum licence tier required for a feature.
+   * @param {string} feature
+   * @returns {EffectiveLicenseTier}
+   */
+  getRequiredTier(feature) {
+    return getRequiredTierForFeature(feature);
+  }
+
+  /**
+   * Return the configured upgrade / pricing URL for commercial affordances.
+   * @returns {string}
+   */
+  getUpgradeUrl() {
+    return this.#getUpgradeUrl();
+  }
+
+  /**
    * Promise that resolves to the settled LicenseStatus once any in-flight verification completes.
    * Never rejects.
    * @returns {Promise<LicenseStatus>}
@@ -562,6 +732,32 @@ export class LicenseManager {
    */
   static getTier() {
     return globalManager.getTier();
+  }
+
+  /**
+   * Check whether a feature is permitted by the global licence tier.
+   * @param {string} feature
+   * @returns {boolean}
+   */
+  static isFeatureLicensed(feature) {
+    return globalManager.isFeatureLicensed(feature);
+  }
+
+  /**
+   * Return the minimum licence tier required for a feature.
+   * @param {string} feature
+   * @returns {EffectiveLicenseTier}
+   */
+  static getRequiredTier(feature) {
+    return getRequiredTierForFeature(feature);
+  }
+
+  /**
+   * Return the configured global upgrade / pricing URL.
+   * @returns {string}
+   */
+  static getUpgradeUrl() {
+    return globalManager.getUpgradeUrl();
   }
 
   /**

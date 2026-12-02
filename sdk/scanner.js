@@ -16,6 +16,7 @@ import {
   getRegisteredService,
 } from './core.js';
 import { COPIO_EVENTS, dispatchCopioEvent } from './events.js';
+import { getFeatureLabel, LICENSE_UPGRADE_URL } from './license.js';
 import { setAssetBase } from '../js/utils/module-loader.js';
 import { notify, setContainer, getContainer } from '../js/services/notify.js';
 import { scannerCss, getScannerStyleSheet, adoptScannerStyles } from './styles.js';
@@ -90,6 +91,7 @@ export class CopioScanner extends BaseElement {
   #engine = null;
   #storage = null;
   #unsubscribeRepo = null;
+  #unsubscribeLicense = null;
   #isOpen = false;
   #stage = 'viewfinder'; // 'viewfinder' | 'workbench'
   #activePageIndex = 0;
@@ -99,6 +101,7 @@ export class CopioScanner extends BaseElement {
   #draftQuad = null;
   #undoTimer = null;
   #undoRemaining = 0;
+  #commercialNoticeTimer = null;
   #renderPromise = null;
   #sessionDocId = null;
   #cameraStream = null;
@@ -230,6 +233,9 @@ export class CopioScanner extends BaseElement {
         });
         this.#syncView();
       });
+      this.#unsubscribeLicense = this.#engine.licenseManager?.subscribe(() => {
+        this.#syncView();
+      }) || null;
     }
 
     if (this.hasAttribute && this.hasAttribute('asset-base')) {
@@ -264,9 +270,17 @@ export class CopioScanner extends BaseElement {
       this.#unsubscribeRepo();
       this.#unsubscribeRepo = null;
     }
+    if (typeof this.#unsubscribeLicense === 'function') {
+      this.#unsubscribeLicense();
+      this.#unsubscribeLicense = null;
+    }
     if (this.#undoTimer) {
       clearInterval(this.#undoTimer);
       this.#undoTimer = null;
+    }
+    if (this.#commercialNoticeTimer) {
+      clearTimeout(this.#commercialNoticeTimer);
+      this.#commercialNoticeTimer = null;
     }
     if (typeof setContainer === 'function' && typeof document !== 'undefined') {
       const containerEl = this.shadowRoot?.querySelector('.copio-scanner-container') || this;
@@ -305,6 +319,7 @@ export class CopioScanner extends BaseElement {
       case 'features':
         this.#engine.setFeatures(newValue);
         this.#updateChildViews();
+        this.#syncView();
         break;
       case 'export-formats':
         this.#engine.exportFormats = newValue;
@@ -322,6 +337,7 @@ export class CopioScanner extends BaseElement {
       case 'ocr':
         this.#engine.ocr = newValue !== 'false';
         this.#updateChildViews();
+        this.#syncView();
         break;
       case 'pdf':
         this.#engine.pdf = newValue !== 'false';
@@ -550,6 +566,7 @@ export class CopioScanner extends BaseElement {
               </button>
 
               <button type="button" class="copio-tool-btn" id="btn-filter-bw" title="Toggle B&W filter">
+                <span class="copio-commercial-badge" aria-hidden="true" style="display:none;">PRO</span>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <circle cx="12" cy="12" r="10"/>
                   <path d="M12 2a10 10 0 0 1 0 20z" fill="currentColor"/>
@@ -558,6 +575,7 @@ export class CopioScanner extends BaseElement {
               </button>
 
               <button type="button" class="copio-tool-btn" id="btn-ocr" title="Recognize text">
+                <span class="copio-commercial-badge" aria-hidden="true" style="display:none;">PRO</span>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M4 7V4h16v3M9 20h6M12 4v16"/>
                 </svg>
@@ -1018,11 +1036,10 @@ export class CopioScanner extends BaseElement {
         }
       }
 
-      // OCR toolbar button visibility
-      const btnOcr = shadow.getElementById('btn-ocr');
-      if (btnOcr) {
-        btnOcr.style.display = this.ocrEnabled && this.hasFeature('ocr') ? '' : 'none';
-      }
+      // Tier-gated toolbar buttons: hide when disabled by config, show tasteful
+      // "Requires Copio Commercial" affordance when gated by Community licence (CPO-054).
+      this.#syncGatedButton(shadow.getElementById('btn-filter-bw'), 'filter', 'Toggle B&W filter');
+      this.#syncGatedButton(shadow.getElementById('btn-ocr'), 'ocr', 'Recognize text');
 
       // Review pill in shutter dock
       const reviewBtn = shadow.getElementById('btn-review');
@@ -1758,18 +1775,112 @@ export class CopioScanner extends BaseElement {
     await this.#syncView();
   }
 
+  /**
+   * Sync a toolbar button's visibility and commercial lock affordance (CPO-054).
+   * @param {HTMLElement | null} btn
+   * @param {string} featureName
+   * @param {string} baseTitle
+   */
+  #syncGatedButton(btn, featureName, baseTitle) {
+    if (!btn) return;
+    const reason = this.getFeatureGateReason(featureName);
+    const badge = /** @type {HTMLElement | null} */ (btn.querySelector('.copio-commercial-badge'));
+
+    if (reason === 'disabled') {
+      btn.style.display = 'none';
+      btn.classList.remove('copio-tool-btn--locked');
+      btn.removeAttribute('data-commercial-locked');
+      if (badge) badge.style.display = 'none';
+      return;
+    }
+
+    btn.style.display = '';
+    if (reason === 'commercial') {
+      const label = getFeatureLabel(featureName);
+      btn.classList.add('copio-tool-btn--locked');
+      btn.setAttribute('data-commercial-locked', 'true');
+      btn.title = `${label} — Requires Copio Commercial`;
+      btn.setAttribute('aria-label', `${label} (Requires Copio Commercial)`);
+      if (badge) badge.style.display = '';
+    } else {
+      btn.classList.remove('copio-tool-btn--locked');
+      btn.removeAttribute('data-commercial-locked');
+      btn.title = baseTitle;
+      btn.removeAttribute('aria-label');
+      if (badge) badge.style.display = 'none';
+    }
+  }
+
+  /**
+   * Display a tasteful, dismissible "Requires Copio Commercial" notice inside the
+   * container-scoped toast region when a user clicks a tier-gated toolbar control (CPO-054).
+   * @param {string} featureName
+   */
+  #showCommercialNotice(featureName) {
+    const shadow = this.shadowRoot;
+    if (!shadow) return;
+    const toastRegion = shadow.getElementById('toast-region');
+    if (!toastRegion) return;
+
+    if (this.#commercialNoticeTimer) {
+      clearTimeout(this.#commercialNoticeTimer);
+      this.#commercialNoticeTimer = null;
+    }
+
+    const label = getFeatureLabel(featureName);
+    const upgradeUrl = this.#engine?.licenseManager?.getUpgradeUrl() || LICENSE_UPGRADE_URL;
+
+    toastRegion.innerHTML = `
+      <div class="copio-toast copio-toast-commercial" data-commercial-notice="true" data-feature="${featureName}" role="status">
+        <span class="copio-toast-commercial-text">
+          <strong>${label}</strong> requires Copio Commercial
+        </span>
+        <span class="copio-toast-commercial-actions">
+          <a class="copio-btn-toast-upgrade" href="${upgradeUrl}" target="_blank" rel="noopener noreferrer">Upgrade &rarr;</a>
+          <button type="button" class="copio-btn-toast-dismiss" id="btn-toast-commercial-dismiss" aria-label="Dismiss">&times;</button>
+        </span>
+      </div>
+    `;
+
+    shadow.getElementById('btn-toast-commercial-dismiss')?.addEventListener('click', () => {
+      if (this.#commercialNoticeTimer) {
+        clearTimeout(this.#commercialNoticeTimer);
+        this.#commercialNoticeTimer = null;
+      }
+      toastRegion.innerHTML = '';
+    });
+
+    this.#commercialNoticeTimer = setTimeout(() => {
+      this.#commercialNoticeTimer = null;
+      if (toastRegion.querySelector('[data-commercial-notice="true"]')) {
+        toastRegion.innerHTML = '';
+      }
+    }, 6000);
+  }
+
   async #toggleActivePageBw() {
     const pages = await this.getPages();
     const activePage = pages[this.#activePageIndex];
     if (!activePage) return;
 
+    const currentFilter = activePage.edits?.filter || 'none';
+    const newFilter = currentFilter === 'bw' ? 'none' : 'bw';
+
+    if (newFilter !== 'none') {
+      const reason = this.getFeatureGateReason('filter');
+      if (reason === 'commercial') {
+        this.#showCommercialNotice('filter');
+        return;
+      }
+      if (reason === 'disabled') {
+        return;
+      }
+    }
+
     if (this.#cropMode) {
       this.#cropMode = false;
       this.#draftQuad = null;
     }
-
-    const currentFilter = activePage.edits?.filter || 'none';
-    const newFilter = currentFilter === 'bw' ? 'none' : 'bw';
 
     await this.#engine.applyEdit(this.#targetDocId, activePage.id, {
       filter: newFilter,
@@ -1866,6 +1977,15 @@ export class CopioScanner extends BaseElement {
   }
 
   async #openOcrSheet() {
+    const reason = this.getFeatureGateReason('ocr');
+    if (reason === 'commercial') {
+      this.#showCommercialNotice('ocr');
+      return;
+    }
+    if (reason === 'disabled') {
+      return;
+    }
+
     const shadow = this.shadowRoot;
     if (!shadow) return;
     const sheet = shadow.getElementById('ocr-sheet');
@@ -2529,6 +2649,36 @@ export class CopioScanner extends BaseElement {
     return this.#engine ? this.#engine.hasFeature(featureName) : false;
   }
 
+  /**
+   * Central feature gate combining developer configuration (`features`, `ocr`, `pdf`,
+   * `exportFormats`) AND effective licence tier (CPO-054).
+   * @param {string} featureName
+   * @returns {boolean}
+   */
+  isEnabled(featureName) {
+    return this.#engine ? this.#engine.isEnabled(featureName) : false;
+  }
+
+  /**
+   * Check whether a feature is permitted by this scanner's effective licence tier.
+   * @param {string} featureName
+   * @returns {boolean}
+   */
+  isFeatureLicensed(featureName) {
+    return this.#engine
+      ? this.#engine.isFeatureLicensed(featureName)
+      : LicenseManager.isFeatureLicensed(featureName);
+  }
+
+  /**
+   * Return why a feature is currently unavailable (`'disabled' | 'commercial' | null`).
+   * @param {string} featureName
+   * @returns {'disabled' | 'commercial' | null}
+   */
+  getFeatureGateReason(featureName) {
+    return this.#engine ? this.#engine.getFeatureGateReason(featureName) : 'disabled';
+  }
+
   get ocrEnabled() {
     return this.#engine ? this.#engine.ocr : true;
   }
@@ -2690,10 +2840,17 @@ export class CopioScanner extends BaseElement {
 
   set engine(customEngine) {
     if (customEngine instanceof CopioEngine) {
+      if (typeof this.#unsubscribeLicense === 'function') {
+        this.#unsubscribeLicense();
+        this.#unsubscribeLicense = null;
+      }
       this.#engine = customEngine;
       this.#engine.addEventListener(COPIO_EVENTS.MIGRATION, (e) => {
         this.dispatch(COPIO_EVENTS.MIGRATION, e.detail);
       });
+      this.#unsubscribeLicense = this.#engine.licenseManager?.subscribe(() => {
+        this.#syncView();
+      }) || null;
     }
   }
 

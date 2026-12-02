@@ -173,15 +173,33 @@ createdHandoff.addEventListener('copio:scan-complete', (e: Event) => {
   console.log('Handoff scan complete:', ce.detail);
 });
 
-// 10. Test LicenseManager (CPO-053)
+// 10. Test LicenseManager & Tier Feature Gating (CPO-053 / CPO-054)
 const globalTier: 'community' | 'indie' | 'pro' | 'enterprise' = LicenseManager.getTier();
 const globalValid: boolean = LicenseManager.isValid();
+const globalOcrLicensed: boolean = LicenseManager.isFeatureLicensed('ocr');
 const scannerTier: 'community' | 'indie' | 'pro' | 'enterprise' = scanner.licenseTier;
+const scannerOcrEnabled: boolean = scanner.isEnabled('ocr');
+const scannerOcrReason: 'disabled' | 'commercial' | null = scanner.getFeatureGateReason('ocr');
 const engineTier: 'community' | 'indie' | 'pro' | 'enterprise' = engine.licenseTier;
+const engineOcrEnabled: boolean = engine.isEnabled('ocr');
+const engineOcrLicensed: boolean = engine.isFeatureLicensed('ocr');
 async function testLicensing() {
   const globalStatus = await LicenseManager.setLicenseKey('');
   const statusValid: boolean = globalStatus.valid;
   const scannerStatus = await scanner.whenLicenseReady();
   const engineStatus = await engine.whenLicenseReady();
-  console.log(globalTier, globalValid, scannerTier, engineTier, statusValid, scannerStatus.state, engineStatus.state);
+  console.log(
+    globalTier,
+    globalValid,
+    globalOcrLicensed,
+    scannerTier,
+    scannerOcrEnabled,
+    scannerOcrReason,
+    engineTier,
+    engineOcrEnabled,
+    engineOcrLicensed,
+    statusValid,
+    scannerStatus.state,
+    engineStatus.state,
+  );
 }
