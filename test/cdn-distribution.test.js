@@ -2,10 +2,12 @@ import { expect } from '@esm-bundle/chai';
 import Copio, {
   CopioScanner,
   COPIO_EVENTS,
+  LicenseManager as CdnLicenseManager,
   getAssetBase,
   setAssetBase,
   getRegisteredService,
 } from '../dist/cdn.js';
+import { enableTestCommercialLicense } from './mocks/test-license.js';
 
 describe('CPO-062: CDN & Zero-Build Static Distribution (dist/cdn.js)', function () {
   this.timeout(20000);
@@ -110,6 +112,7 @@ describe('CPO-062: CDN & Zero-Build Static Distribution (dist/cdn.js)', function
 
   it('loads Tesseract worker, core, and tessdata from dist/cdn.js base and runs OCR', async () => {
     setAssetBase(expectedCdnBase);
+    const lic = await enableTestCommercialLicense({ managerClass: CdnLicenseManager });
     const scanner = document.createElement('copio-scanner');
     document.body.appendChild(scanner);
     try {
@@ -138,6 +141,7 @@ describe('CPO-062: CDN & Zero-Build Static Distribution (dist/cdn.js)', function
       expect(ocrEventDetail).to.exist;
     } finally {
       scanner.remove();
+      lic.restore();
     }
   });
 });

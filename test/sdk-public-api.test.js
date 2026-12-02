@@ -13,6 +13,7 @@ import {
 import { dispatchCopioEvent } from '../sdk/core.js';
 import '../sdk/scanner.js';
 import '../js/routes/sync/copio-sync-dialog.js';
+import { enableTestCommercialLicense } from './mocks/test-license.js';
 import '../js/routes/ocr/copio-doc-ocr-dialog.js';
 import { getAssetBase, setAssetBase } from '../js/utils/module-loader.js';
 
@@ -276,6 +277,7 @@ describe('SDK Public API Surface (Group D: CPO-035, CPO-036, CPO-037)', () => {
     });
 
     it('exportZip() returns a Blob and does NOT trigger download by default', async () => {
+      const lic = await enableTestCommercialLicense();
       const scanner = document.createElement('copio-scanner');
       scanner.storage = new MemoryStorageAdapter();
       container.appendChild(scanner);
@@ -304,6 +306,7 @@ describe('SDK Public API Surface (Group D: CPO-035, CPO-036, CPO-037)', () => {
         expect(exportCompleteEvent.type).to.equal('zip');
       } finally {
         HTMLAnchorElement.prototype.click = originalClick;
+        lic.restore();
       }
     });
 

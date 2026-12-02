@@ -1,5 +1,6 @@
 import { expect } from '@esm-bundle/chai';
 import '../sdk/scanner.js';
+import { enableTestCommercialLicense } from './mocks/test-license.js';
 
 async function createTestImageFile(name = 'sample.png', width = 30, height = 30, color = '#38bdf8') {
   const canvas = document.createElement('canvas');
@@ -57,16 +58,21 @@ describe('Page Operations & Editing via <copio-scanner>', function () {
   });
 
   it('toggles Sauvola B&W filter non-destructively', async () => {
-    const file = await createTestImageFile('filter-test.png', 30, 30);
-    await scanner.addFiles([file]);
+    const lic = await enableTestCommercialLicense();
+    try {
+      const file = await createTestImageFile('filter-test.png', 30, 30);
+      await scanner.addFiles([file]);
 
-    await scanner.toggleActivePageBw();
-    let [page] = await scanner.getPages();
-    expect(page.edits.filter).to.equal('bw');
+      await scanner.toggleActivePageBw();
+      let [page] = await scanner.getPages();
+      expect(page.edits.filter).to.equal('bw');
 
-    await scanner.toggleActivePageBw();
-    [page] = await scanner.getPages();
-    expect(page.edits.filter).to.equal('none');
+      await scanner.toggleActivePageBw();
+      [page] = await scanner.getPages();
+      expect(page.edits.filter).to.equal('none');
+    } finally {
+      lic.restore();
+    }
   });
 
   it('deletes active page with undo support', async () => {

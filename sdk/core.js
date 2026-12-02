@@ -30,7 +30,11 @@ import {
 import { setAssetBase, getAssetBase } from '../js/utils/module-loader.js';
 import { VERSION } from './version.js';
 import { COPIO_EVENTS } from './events.js';
-import { LicenseManager } from './license.js';
+import {
+  LicenseManager,
+  normalizeFeatureName,
+  createCommercialLicenseError,
+} from './license.js';
 import {
   MigrationRunner,
   CURRENT_SCHEMA_VERSION,
@@ -335,13 +339,113 @@ export class CopioEngine extends EventTarget {
   }
 
   /**
-   * Check if a specific feature is enabled.
+   * Check if a specific feature is configured (enabled in developer config).
+   * Use `isEnabled(feature)` to check both developer config and licence tier.
    * @param {string} featureName
    * @returns {boolean}
    */
   hasFeature(featureName) {
     if (!featureName) return false;
     return this.#features.has(String(featureName).trim().toLowerCase());
+  }
+
+  /**
+   * Check whether a canonical feature is permitted by developer configuration
+   * (`features`, `ocr`, `pdf`, `exportFormats`).
+   * @param {string} canonical
+   * @returns {boolean}
+   */
+  #isFeatureConfigured(canonical) {
+    switch (canonical) {
+      case 'ocr':
+        return this.#ocr && this.hasFeature('ocr');
+      case 'filter':
+        return this.hasFeature('filter') || this.hasFeature('bw');
+      case 'sync':
+        return this.hasFeature('sync');
+      case 'zip':
+        return this.hasFeature('export') && this.#exportFormats.includes('zip');
+      case 'pdf':
+      case 'pdf-multipage':
+        return this.hasFeature('export') && this.#pdf && this.#exportFormats.includes('pdf');
+      case 'pdf-searchable':
+        return (
+          this.hasFeature('export') &&
+          this.#pdf &&
+          this.#exportFormats.includes('pdf') &&
+          this.#ocr &&
+          this.hasFeature('ocr')
+        );
+      case 'pdf-import':
+        return this.#pdf;
+      case 'theming':
+      case 'handoff':
+      case 'edge-detection':
+        return true;
+      default:
+        return this.hasFeature(canonical);
+    }
+  }
+
+  /**
+   * Central feature gate combining developer configuration (`features`, `ocr`, `pdf`,
+   * `exportFormats`) AND effective licence tier (CPO-054).
+   *
+   * Returns `true` only when the feature is both configured AND licensed for the active tier.
+   *
+   * @param {string} featureName
+   * @returns {boolean}
+   */
+  isEnabled(featureName) {
+    if (!featureName) return false;
+    const canonical = normalizeFeatureName(featureName);
+    return this.#isFeatureConfigured(canonical) && this.#licenseManager.isFeatureLicensed(canonical);
+  }
+
+  /**
+   * Check whether a feature is permitted by the current effective licence tier,
+   * independent of developer configuration.
+   * @param {string} featureName
+   * @returns {boolean}
+   */
+  isFeatureLicensed(featureName) {
+    if (!featureName) return false;
+    return this.#licenseManager.isFeatureLicensed(featureName);
+  }
+
+  /**
+   * Explain why a feature is currently unavailable:
+   * - `'disabled'` if disabled by developer configuration (`features`, `ocr`, `pdf`, `exportFormats`)
+   * - `'commercial'` if enabled in config but requires a Copio Commercial licence
+   * - `null` if the feature is enabled and licensed
+   *
+   * @param {string} featureName
+   * @returns {'disabled' | 'commercial' | null}
+   */
+  getFeatureGateReason(featureName) {
+    if (!featureName) return 'disabled';
+    const canonical = normalizeFeatureName(featureName);
+    if (!this.#isFeatureConfigured(canonical)) return 'disabled';
+    if (!this.#licenseManager.isFeatureLicensed(canonical)) return 'commercial';
+    return null;
+  }
+
+  /**
+   * Assert that a feature is enabled by both config and licence before invoking
+   * adapters or lazy-loading heavy libraries.
+   * @param {string} featureName
+   */
+  #assertFeatureEnabled(featureName) {
+    const canonical = normalizeFeatureName(featureName);
+    const reason = this.getFeatureGateReason(canonical);
+    if (reason === 'disabled') {
+      const err = new Error(`Feature "${canonical}" is disabled`);
+      Object.assign(err, { code: 'FEATURE_DISABLED', feature: canonical });
+      throw err;
+    }
+    if (reason === 'commercial') {
+      throw createCommercialLicenseError(canonical, this.#licenseManager.getUpgradeUrl());
+    }
   }
 
   /**
@@ -762,6 +866,10 @@ export class CopioEngine extends EventTarget {
    * @returns {Promise<Object>}
    */
   async applyEdit(docId, pageId, edits) {
+    if (edits && edits.filter && edits.filter !== 'none') {
+      this.#assertFeatureEnabled('filter');
+    }
+
     const targetDocId = await this.#resolveDocId(docId);
     const doc = targetDocId ? await this.getDocument(targetDocId) : null;
     if (!doc || !doc.pages) {
@@ -900,6 +1008,7 @@ export class CopioEngine extends EventTarget {
 
     for (const file of fileList) {
       if (file.type === 'application/pdf') {
+        this.#assertFeatureEnabled('pdf-import');
         const pdfService = this.getService('pdf');
         if (pdfService && typeof pdfService.renderPdfPagesToDataUrls === 'function') {
           const rendered = await pdfService.renderPdfPagesToDataUrls(file);
@@ -1076,8 +1185,14 @@ export class CopioEngine extends EventTarget {
       Object.assign(err, { code: 'FEATURE_DISABLED' });
       throw err;
     }
+    if (options.searchable) {
+      this.#assertFeatureEnabled('pdf-searchable');
+    }
 
     const { docName, pages } = await this.#resolveDocAndPages(docIdOrPages);
+    if (pages.length > 1) {
+      this.#assertFeatureEnabled('pdf-multipage');
+    }
     const exportService = this.getService('pdf') || this.getService('export');
     if (!exportService || typeof exportService.exportDocumentAsPdf !== 'function') {
       throw new Error('Export service (PdfPort) is not registered. Import @copio/sdk or register an exportService.');
@@ -1116,6 +1231,7 @@ export class CopioEngine extends EventTarget {
       Object.assign(err, { code: 'FEATURE_DISABLED' });
       throw err;
     }
+    this.#assertFeatureEnabled('zip');
 
     const { docName, pages } = await this.#resolveDocAndPages(docIdOrPages);
     const exportService = this.getService('export');
@@ -1141,11 +1257,7 @@ export class CopioEngine extends EventTarget {
    * @returns {Promise<{ combinedText: string, text: string, pagesResults: Array<Object>, averageConfidence: number }>}
    */
   async runOcr(docIdOrPages, pageId = null, options = {}) {
-    if (!this.#ocr || !this.hasFeature('ocr')) {
-      const err = new Error('Feature "ocr" is disabled');
-      Object.assign(err, { code: 'FEATURE_DISABLED' });
-      throw err;
-    }
+    this.#assertFeatureEnabled('ocr');
 
     const { pages } = await this.#resolveDocAndPages(docIdOrPages);
     let targetPages = pages;
@@ -1203,11 +1315,7 @@ export class CopioEngine extends EventTarget {
    * @returns {Promise<any>}
    */
   async sync(options = {}) {
-    if (!this.hasFeature('sync')) {
-      const err = new Error('Feature "sync" is disabled');
-      Object.assign(err, { code: 'FEATURE_DISABLED' });
-      throw err;
-    }
+    this.#assertFeatureEnabled('sync');
 
     const SyncManagerClass = this.getService('sync');
     if (!SyncManagerClass) {
