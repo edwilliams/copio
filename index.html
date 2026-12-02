@@ -1067,14 +1067,16 @@
                     <span class="dot"></span>
                     <span>EXPENSE REPORT #1042</span>
                   </div>
-                  <h2 class="saas-card-title">Attach Receipt or Invoice</h2>
+                  <h2 class="saas-card-title">Attach Scanned Document</h2>
                   <div class="saas-meta-row">
-                    <span class="saas-meta-tag">Vendor: <strong>Nordic Coffee Roasters</strong></span>
-                    <span style="color:var(--sandbox-border);">•</span>
-                    <span class="saas-meta-tag">Amount: <strong>$45.08 USD</strong></span>
-                    <span style="color:var(--sandbox-border);">•</span>
+                    <span id="saas-sample-meta" style="display:none; align-items:center; gap:8px; flex-wrap:wrap;">
+                      <span class="saas-meta-tag">Vendor: <strong>Nordic Coffee Roasters</strong></span>
+                      <span style="color:var(--sandbox-border);">•</span>
+                      <span class="saas-meta-tag">Amount: <strong>$45.08 USD</strong></span>
+                      <span style="color:var(--sandbox-border);">•</span>
+                    </span>
                     <span class="saas-status-pill" id="saas-status-pill">
-                      ⏳ Pending Receipt
+                      ⏳ Waiting for Document
                     </span>
                   </div>
                 </div>
@@ -1112,8 +1114,8 @@
                   <div class="saas-verified-info">
                     <div class="saas-verified-icon">✓</div>
                     <div>
-                      <div class="saas-verified-text-title" id="saas-verified-title">Receipt Attached &amp; Verified</div>
-                      <div class="saas-verified-text-sub" id="saas-verified-sub">1 page · E2EE WebRTC transfer · Searchable PDF generated</div>
+                      <div class="saas-verified-text-title" id="saas-verified-title">Document Attached</div>
+                      <div class="saas-verified-text-sub" id="saas-verified-sub">1 page · E2EE WebRTC transfer</div>
                     </div>
                   </div>
                   <div class="saas-verified-actions">
@@ -1670,6 +1672,7 @@
     const btnPhoneSample = document.getElementById('btn-phone-sample');
     const btnDownloadPdf = document.getElementById('btn-download-searchable-pdf');
     const btnResetHandoff = document.getElementById('btn-reset-handoff-demo');
+    const saasSampleMeta = document.getElementById('saas-sample-meta');
     const saasStatusPill = document.getElementById('saas-status-pill');
     const saasVerifiedCard = document.getElementById('saas-verified-card');
     const saasVerifiedTitle = document.getElementById('saas-verified-title');
@@ -1677,6 +1680,7 @@
     const simulatedPhoneUrl = document.getElementById('simulated-phone-url');
 
     let splitViewActive = false;
+    let handoffUsedSample = false;
     let latestPdfBlob = null;
     let latestPdfPromise = null;
     let currentContainer = 'modal';
@@ -1874,13 +1878,36 @@
 
         // Automatically compile Searchable PDF from received pages
         if (e.detail?.pages?.length > 0) {
+          const pagesSnapshot = [...e.detail.pages];
+          const pageWord = pagesSnapshot.length === 1 ? 'page' : 'pages';
+          const isSampleReceipt = handoffUsedSample && e.detail?.source !== 'file';
+          const transferLabel = e.detail?.source === 'file' ? 'Local upload' : 'WebRTC E2EE';
+
+          if (saasSampleMeta) {
+            saasSampleMeta.style.display = isSampleReceipt ? 'inline-flex' : 'none';
+          }
+          if (saasStatusPill) {
+            saasStatusPill.className = 'saas-status-pill verified';
+            saasStatusPill.textContent = isSampleReceipt ? '✓ Verified ($45.08)' : '✓ Document Attached';
+          }
+          if (saasVerifiedCard) {
+            saasVerifiedCard.classList.add('visible');
+          }
+          if (saasVerifiedTitle) {
+            saasVerifiedTitle.textContent = isSampleReceipt
+              ? 'Receipt Attached & Verified ($45.08)'
+              : 'Document Attached';
+          }
+          if (saasVerifiedSub) {
+            saasVerifiedSub.textContent = `${pagesSnapshot.length} ${pageWord} · ${transferLabel}`;
+          }
+
           try {
             if (btnDownloadPdf) {
               btnDownloadPdf.textContent = '⏳ Compiling Searchable PDF…';
             }
-            const pagesSnapshot = [...e.detail.pages];
             const compilePromise = exportService.exportDocumentAsPdf(
-              'Expense-1042-Receipt',
+              isSampleReceipt ? 'Expense-1042-Receipt' : 'Scanned-Document',
               pagesSnapshot,
               {
                 searchable: true,
@@ -1897,29 +1924,18 @@
 
             if (pdfBlob && latestPdfPromise === compilePromise) {
               latestPdfBlob = pdfBlob;
-              const pageWord = pagesSnapshot.length === 1 ? 'page' : 'pages';
               logCustomEvent(COPIO_EVENTS.EXPORT_COMPLETE, {
                 format: 'pdf',
                 searchable: true,
-                docName: 'Expense-1042-Receipt.pdf',
+                docName: isSampleReceipt ? 'Expense-1042-Receipt.pdf' : 'Scanned-Document.pdf',
                 sizeBytes: pdfBlob.size,
                 sizeKb: Number((pdfBlob.size / 1024).toFixed(1)),
                 pageCount: pagesSnapshot.length,
                 pdfBlob,
               });
 
-              if (saasStatusPill) {
-                saasStatusPill.className = 'saas-status-pill verified';
-                saasStatusPill.innerHTML = `✓ Verified ($45.08)`;
-              }
-              if (saasVerifiedCard) {
-                saasVerifiedCard.classList.add('visible');
-              }
-              if (saasVerifiedTitle) {
-                saasVerifiedTitle.textContent = `Receipt Attached & Verified ($45.08)`;
-              }
               if (saasVerifiedSub) {
-                saasVerifiedSub.textContent = `${pagesSnapshot.length} ${pageWord} · ${(pdfBlob.size / 1024).toFixed(1)} KB Searchable PDF · WebRTC E2EE`;
+                saasVerifiedSub.textContent = `${pagesSnapshot.length} ${pageWord} · ${(pdfBlob.size / 1024).toFixed(1)} KB Searchable PDF · ${transferLabel}`;
               }
             }
           } catch (err) {
@@ -1962,6 +1978,8 @@
     });
 
     btnPhoneSample?.addEventListener('click', async () => {
+      handoffUsedSample = true;
+      if (saasSampleMeta) saasSampleMeta.style.display = 'inline-flex';
       const dataUrl = generateDocumentDataUrl('receipt');
       const file = await dataUrlToFile(dataUrl, 'nordic-coffee-receipt.png');
       await simulatedScanner.addFiles([file]);
@@ -1987,17 +2005,21 @@
     });
 
     btnResetHandoff?.addEventListener('click', async () => {
+      handoffUsedSample = false;
       latestPdfBlob = null;
       latestPdfPromise = null;
       if (liveHandoff) {
         await liveHandoff.clear();
+      }
+      if (saasSampleMeta) {
+        saasSampleMeta.style.display = 'none';
       }
       if (saasVerifiedCard) {
         saasVerifiedCard.classList.remove('visible');
       }
       if (saasStatusPill) {
         saasStatusPill.className = 'saas-status-pill';
-        saasStatusPill.innerHTML = `⏳ Pending Receipt`;
+        saasStatusPill.textContent = '⏳ Waiting for Document';
       }
       if (splitViewActive && simulatedScanner) {
         simulatedScanner.resetHandoffSender();
@@ -2017,6 +2039,8 @@
       }
 
       if (currentScenario === 'handoff') {
+        handoffUsedSample = true;
+        if (saasSampleMeta) saasSampleMeta.style.display = 'inline-flex';
         if (!splitViewActive) {
           setSplitView(true);
         }

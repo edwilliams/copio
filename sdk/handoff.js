@@ -7,7 +7,10 @@
  */
 
 import { COPIO_EVENTS, dispatchCopioEvent } from './events.js';
+import { LicenseManager } from './license.js';
 import { loadQrCode } from '../js/utils/module-loader.js';
+
+const COPIO_SITE_URL = 'https://copio.netlify.app';
 import {
   HandoffSession,
   LoopbackTransport,
@@ -120,6 +123,8 @@ export class CopioHandoff extends BaseElement {
   #iceTransportPolicy = 'all';
   #customTransport = null;
   #connectionInfo = null;
+  #licenseManager = null;
+  #unsubscribeLicense = null;
 
   static get observedAttributes() {
     return [
@@ -135,6 +140,7 @@ export class CopioHandoff extends BaseElement {
       'signaling-url',
       'ice-transport-policy',
       'transport',
+      'license-key',
     ];
   }
 
@@ -143,6 +149,8 @@ export class CopioHandoff extends BaseElement {
     if (typeof this.attachShadow === 'function') {
       this.attachShadow({ mode: 'open' });
     }
+    const initialKey = typeof this.getAttribute === 'function' ? this.getAttribute('license-key') || '' : '';
+    this.#licenseManager = new LicenseManager(initialKey, { inheritGlobal: true });
   }
 
   get #targetDocId() {
@@ -154,6 +162,12 @@ export class CopioHandoff extends BaseElement {
   }
 
   connectedCallback() {
+    if (this.#licenseManager && !this.#unsubscribeLicense) {
+      this.#unsubscribeLicense = this.#licenseManager.subscribe(() => {
+        this.#render();
+      });
+    }
+
     if (this.shadowRoot) {
       adoptHandoffStyles(this.shadowRoot);
       this.#render();
@@ -167,6 +181,10 @@ export class CopioHandoff extends BaseElement {
   }
 
   disconnectedCallback() {
+    if (typeof this.#unsubscribeLicense === 'function') {
+      this.#unsubscribeLicense();
+      this.#unsubscribeLicense = null;
+    }
     this.#stopCountdown();
     this.#cleanupSession();
   }
@@ -177,6 +195,9 @@ export class CopioHandoff extends BaseElement {
       this.#state = newVal;
       this.#render();
     } else if (name === 'theme' && this.shadowRoot) {
+      this.#render();
+    } else if (name === 'license-key' && this.#licenseManager) {
+      this.#licenseManager.setLicenseKey(newVal || '');
       this.#render();
     }
   }
@@ -237,6 +258,34 @@ export class CopioHandoff extends BaseElement {
       if (val) this.setAttribute('theme', val);
       else this.removeAttribute('theme');
     }
+  }
+
+  /**
+   * Effective licence key (instance `license-key` attribute/property, or global `LicenseManager` key).
+   * @returns {string}
+   */
+  get licenseKey() {
+    return this.#licenseManager ? this.#licenseManager.getLicenseKey() : LicenseManager.getLicenseKey();
+  }
+
+  /** @param {string | null | undefined} val */
+  set licenseKey(val) {
+    const strVal = val ? String(val) : '';
+    if (typeof this.setAttribute === 'function') {
+      if (strVal) this.setAttribute('license-key', strVal);
+      else this.removeAttribute('license-key');
+    }
+    if (this.#licenseManager) {
+      this.#licenseManager.setLicenseKey(strVal);
+    }
+  }
+
+  /**
+   * Resolves once offline licence verification for this widget settles.
+   * @returns {Promise<import('./license.js').LicenseStatus>}
+   */
+  whenLicenseReady() {
+    return this.#licenseManager ? this.#licenseManager.whenReady() : LicenseManager.whenReady();
   }
 
   get ttlMs() {
@@ -824,11 +873,29 @@ export class CopioHandoff extends BaseElement {
         content = this.#renderWaitingState();
     }
 
-    this.shadowRoot.innerHTML = `
-      <div class="copio-handoff-root">
-        <div class="copio-handoff-card">
-          ${content}
+    const isLicensed = Boolean(this.#licenseManager?.isValid());
+    const watermarkHtml = isLicensed
+      ? ''
+      : `
+        <div class="copio-watermark" id="copio-watermark" data-copio-watermark="true">
+          <a class="copio-watermark-link" href="${COPIO_SITE_URL}" target="_blank" rel="noopener noreferrer" aria-label="Powered by Copio">
+            <svg class="copio-watermark-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 5V3a1 1 0 0 1 1-1h2M11 2h2a1 1 0 0 1 1 1v2M14 11v2a1 1 0 0 1-1 1h-2M5 14H3a1 1 0 0 1-1-1v-2"/>
+              <rect x="5" y="5" width="6" height="6" rx="1"/>
+            </svg>
+            <span>Powered by <strong>Copio</strong></span>
+          </a>
         </div>
+      `;
+
+    this.shadowRoot.innerHTML = `
+      <div class="copio-handoff-shell">
+        <div class="copio-handoff-root">
+          <div class="copio-handoff-card">
+            ${content}
+          </div>
+        </div>
+        ${watermarkHtml}
       </div>
     `;
 

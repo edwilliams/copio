@@ -7,10 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added (CPO-052, CPO-053, CPO-054)
+### Added (CPO-052, CPO-053, CPO-054, CPO-055)
 - Offline Ed25519 licence key format (`copio_lic_v1.<payload>.<sig>`), zero-dependency WebCrypto verifier (`sdk/license-token.js`), and CLI keygen/issuer/verifier (`scripts/license/issue.mjs`).
 - Exported `LicenseManager` from `@copio/sdk` and `@copio/sdk/core` with offline signature, tier, and perpetual `updatesUntil` verification (`LicenseManager.setLicenseKey(key)` globally and `<copio-scanner license-key="...">` / `CopioEngine` per instance), friendly console diagnostics, and safe degradation to `'community'` mode.
 - Added central tier-based feature gating (`isEnabled(feature)`, `isFeatureLicensed(feature)`, `getFeatureGateReason(feature)` on `CopioEngine` and `<copio-scanner>`, plus `LicenseManager.isFeatureLicensed(feature)`), preventing heavy commercial modules (Tesseract OCR, Sauvola B&W, multi-page/searchable PDF, PDF import, ZIP export, P2P sync) from loading in Community mode and displaying a tasteful "Requires Copio Commercial" affordance on gated toolbar controls.
+- Added a subtle, non-obstructive "Powered by Copio" watermark badge to `<copio-scanner>` and `<copio-handoff>` in Community mode (linking to `https://copio.netlify.app`, never added to exported files) that is automatically removed when a valid commercial licence key is active.
 
 ## [0.1.9] - 2026-11-30
 
