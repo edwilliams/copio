@@ -30,6 +30,7 @@ import {
 import { setAssetBase, getAssetBase } from '../js/utils/module-loader.js';
 import { VERSION } from './version.js';
 import { COPIO_EVENTS } from './events.js';
+import { LicenseManager } from './license.js';
 import {
   MigrationRunner,
   CURRENT_SCHEMA_VERSION,
@@ -149,7 +150,8 @@ export class CopioEngine extends EventTarget {
   #exportFormats = [...DEFAULT_EXPORT_FORMATS];
   #ocrLanguages = [...DEFAULT_OCR_LANGUAGES];
   #maxPages = 0;
-  #licenseKey = '';
+  /** @type {LicenseManager} */
+  #licenseManager;
   #storage = null;
   #repository = null;
   #services = {};
@@ -227,9 +229,7 @@ export class CopioEngine extends EventTarget {
     if (options.assetBase !== undefined) {
       setAssetBase(options.assetBase);
     }
-    if (options.licenseKey !== undefined) {
-      this.#licenseKey = String(options.licenseKey || '');
-    }
+    this.#licenseManager = new LicenseManager(options.licenseKey, { inheritGlobal: true });
     if (options.ocr !== undefined) {
       this.ocr = Boolean(options.ocr);
     } else if (options.features !== undefined && !this.hasFeature('ocr')) {
@@ -519,19 +519,52 @@ export class CopioEngine extends EventTarget {
   }
 
   /**
-   * License key (currently a no-op reserved for future commercial licensing).
+   * Effective licence key (instance key if set, otherwise global LicenseManager key).
    * @returns {string}
    */
   get licenseKey() {
-    return this.#licenseKey;
+    return this.#licenseManager.getLicenseKey();
   }
 
   /**
-   * Set license key (currently a no-op reserved for future commercial licensing).
-   * @param {string} key
+   * Set (or clear) the per-instance licence key and trigger offline Ed25519 verification.
+   * Never throws; invalid or expired keys degrade safely to Community mode.
+   * @param {string | null | undefined} key
    */
   set licenseKey(key) {
-    this.#licenseKey = String(key || '');
+    this.#licenseManager.setLicenseKey(key);
+  }
+
+  /**
+   * Underlying per-instance LicenseManager (inherits global key when unset).
+   * @returns {LicenseManager}
+   */
+  get licenseManager() {
+    return this.#licenseManager;
+  }
+
+  /**
+   * Current offline licence verification status snapshot.
+   * @returns {import('./license.js').LicenseStatus}
+   */
+  get licenseStatus() {
+    return this.#licenseManager.getStatus();
+  }
+
+  /**
+   * Effective licence tier (`'community' | 'indie' | 'pro' | 'enterprise'`).
+   * @returns {import('./license.js').EffectiveLicenseTier}
+   */
+  get licenseTier() {
+    return this.#licenseManager.getTier();
+  }
+
+  /**
+   * Resolves once any in-flight offline licence verification completes. Never rejects.
+   * @returns {Promise<import('./license.js').LicenseStatus>}
+   */
+  whenLicenseReady() {
+    return this.#licenseManager.whenReady();
   }
 
   get relayUrl() {
@@ -1229,5 +1262,6 @@ export {
   renderEditsToCanvas,
   applySauvolaToImageData,
   VERSION,
+  LicenseManager,
 };
 export { COPIO_EVENTS, dispatchCopioEvent } from './events.js';

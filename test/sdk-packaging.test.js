@@ -6,9 +6,9 @@ import * as Sync from '../sdk/sync.js';
 import { BUILD_DATE, VERSION } from '../sdk/version.js';
 
 describe('CPO-060 & CPO-061: SDK Packaging & Exports', () => {
-  it('exports CopioScanner and CopioEngine named exports from SDK root without LicenseManager', async () => {
+  it('exports CopioScanner, CopioEngine, and LicenseManager named exports from SDK root', async () => {
     expect(SDK.CopioScanner).to.be.a('function');
-    expect(SDK.LicenseManager).to.be.undefined;
+    expect(SDK.LicenseManager).to.be.a('function');
     expect(SDK.BUILD_DATE).to.be.undefined;
     expect(SDK.CopioEngine).to.be.a('function');
     expect(SDK.MemoryStorageAdapter).to.be.a('function');
@@ -46,8 +46,12 @@ describe('CPO-060 & CPO-061: SDK Packaging & Exports', () => {
     expect(afterDelete.length).to.equal(0);
   });
 
-  it('keeps LicenseManager internal until CPO-053', () => {
-    expect(SDK.LicenseManager).to.be.undefined;
+  it('exports LicenseManager from SDK root and core with offline verification API (CPO-053)', () => {
+    expect(SDK.LicenseManager).to.be.a('function');
+    expect(Core.LicenseManager).to.equal(SDK.LicenseManager);
+    expect(SDK.LicenseManager.setLicenseKey).to.be.a('function');
+    expect(SDK.LicenseManager.getTier).to.be.a('function');
+    expect(SDK.LicenseManager.isValid).to.be.a('function');
   });
 
   it('defines <copio-scanner> custom element and mounts cleanly', () => {

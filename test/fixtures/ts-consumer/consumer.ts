@@ -1,6 +1,7 @@
 import {
   CopioScanner,
   CopioEngine,
+  LicenseManager,
   COPIO_EVENTS,
   MigrationRunner,
   CURRENT_SCHEMA_VERSION,
@@ -171,3 +172,16 @@ createdHandoff.addEventListener('copio:scan-complete', (e: Event) => {
   const ce = e as CustomEvent;
   console.log('Handoff scan complete:', ce.detail);
 });
+
+// 10. Test LicenseManager (CPO-053)
+const globalTier: 'community' | 'indie' | 'pro' | 'enterprise' = LicenseManager.getTier();
+const globalValid: boolean = LicenseManager.isValid();
+const scannerTier: 'community' | 'indie' | 'pro' | 'enterprise' = scanner.licenseTier;
+const engineTier: 'community' | 'indie' | 'pro' | 'enterprise' = engine.licenseTier;
+async function testLicensing() {
+  const globalStatus = await LicenseManager.setLicenseKey('');
+  const statusValid: boolean = globalStatus.valid;
+  const scannerStatus = await scanner.whenLicenseReady();
+  const engineStatus = await engine.whenLicenseReady();
+  console.log(globalTier, globalValid, scannerTier, engineTier, statusValid, scannerStatus.state, engineStatus.state);
+}

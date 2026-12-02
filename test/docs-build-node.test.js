@@ -127,10 +127,11 @@ npm install @copio/sdk
     assert.ok(apiHtml.includes('::part(scanner-root)'));
     assert.ok(apiHtml.includes('docs-badge-experimental'));
     assert.ok(apiHtml.includes('CopioEngine'));
+    assert.ok(apiHtml.includes('LicenseManager'));
     assert.ok(apiHtml.includes('MigrationRunner'));
 
     // Internal symbols must NOT be documented in API Reference
-    for (const internalSymbol of ['LicenseManager', 'BUILD_DATE', 'CopioSyncDialog', 'CopioDocOcrDialog']) {
+    for (const internalSymbol of ['BUILD_DATE', 'CopioSyncDialog', 'CopioDocOcrDialog']) {
       assert.ok(!apiHtml.includes(internalSymbol), `Internal symbol leaked into api.html: ${internalSymbol}`);
     }
 

@@ -23,7 +23,7 @@ const BUDGETS = {
   },
   scanner: {
     entry: path.join(distDir, 'scanner.js'),
-    maxGzipKb: 70,
+    maxGzipKb: 75,
     label: 'Scanner (UI elements)',
   },
   sync: {
