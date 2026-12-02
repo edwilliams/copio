@@ -3,6 +3,7 @@ import { expect } from '@esm-bundle/chai';
 import { LicenseManager, MemoryStorageAdapter } from '../sdk/index.js';
 import { generateLicenseKeyPair, signLicensePayload } from '../sdk/license-token.js';
 import '../sdk/scanner.js';
+import '../sdk/handoff.js';
 import { enableTestCommercialLicense } from './mocks/test-license.js';
 
 async function createDummyImageFile(name = 'sample.png') {
@@ -219,5 +220,70 @@ describe('CPO-055: "Powered by Copio" Watermark in <copio-scanner>', () => {
     await scanner.whenLicenseReady();
     await new Promise((r) => setTimeout(r, 20));
     expect(scanner.shadowRoot.getElementById('copio-watermark')).to.exist;
+  });
+});
+
+describe('CPO-055: "Powered by Copio" Watermark in <copio-handoff>', () => {
+  let container;
+
+  beforeEach(() => {
+    LicenseManager.reset();
+    LicenseManager.configure({ silent: true });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+  });
+
+  afterEach(() => {
+    LicenseManager.reset();
+    container.remove();
+  });
+
+  it('renders the "Powered by Copio" badge at the bottom of <copio-handoff> in Community mode without overlapping controls', async () => {
+    const frame = document.createElement('div');
+    frame.style.position = 'relative';
+    frame.style.width = '420px';
+    frame.style.height = '640px';
+    container.appendChild(frame);
+
+    const handoff = document.createElement('copio-handoff');
+    handoff.setAttribute('transport', 'loopback');
+    frame.appendChild(handoff);
+
+    const watermark = handoff.shadowRoot.getElementById('copio-watermark');
+    expect(watermark).to.exist;
+    expect(watermark.textContent.replace(/\s+/g, ' ').trim()).to.equal('Powered by Copio');
+    const link = watermark.querySelector('a.copio-watermark-link');
+    expect(link).to.exist;
+    expect(link.getAttribute('href')).to.equal('https://copio.netlify.app');
+
+    const frameRect = frame.getBoundingClientRect();
+    const wmRect = watermark.getBoundingClientRect();
+    expect(wmRect.width).to.be.greaterThan(0);
+    expect(wmRect.height).to.be.greaterThan(0);
+    expect(wmRect.bottom).to.be.at.most(frameRect.bottom + 1);
+
+    const uploadBtn = handoff.shadowRoot.querySelector('.copio-handoff-upload-btn');
+    expect(uploadBtn).to.exist;
+    expect(rectsOverlap(wmRect, uploadBtn.getBoundingClientRect())).to.be.false;
+  });
+
+  it('removes the watermark from <copio-handoff> with a valid commercial key (global or per-instance) and restores it when cleared', async () => {
+    const handoff = document.createElement('copio-handoff');
+    handoff.setAttribute('transport', 'loopback');
+    container.appendChild(handoff);
+
+    expect(handoff.shadowRoot.getElementById('copio-watermark')).to.exist;
+
+    const lic = await enableTestCommercialLicense({ tier: 'pro' });
+    try {
+      await handoff.whenLicenseReady();
+      await new Promise((r) => setTimeout(r, 30));
+      expect(handoff.shadowRoot.getElementById('copio-watermark')).to.be.null;
+    } finally {
+      lic.restore();
+    }
+
+    await new Promise((r) => setTimeout(r, 30));
+    expect(handoff.shadowRoot.getElementById('copio-watermark')).to.exist;
   });
 });

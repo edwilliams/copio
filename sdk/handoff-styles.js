@@ -89,13 +89,21 @@ export const handoffCss = `
   box-sizing: border-box;
 }
 
+.copio-handoff-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100%;
+  background-color: var(--copio-color-bg);
+}
+
 .copio-handoff-root {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  flex: 1 1 auto;
   width: 100%;
-  min-height: 100%;
   padding: var(--copio-spacing-xl);
   background-color: var(--copio-color-bg);
   color: var(--copio-color-text);
@@ -482,6 +490,9 @@ export const handoffCss = `
   .copio-handoff-desc {
     font-size: 12px;
   }
+  .copio-watermark-link {
+    font-size: 10px;
+  }
 }
 
 @container copio-handoff (min-width: 600px) {
@@ -492,6 +503,63 @@ export const handoffCss = `
     width: 240px;
     height: 240px;
   }
+}
+
+/* Powered by Copio Watermark (CPO-055) */
+.copio-watermark {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 100%;
+  padding: 3px 8px calc(3px + env(safe-area-inset-bottom, 0px)) 8px;
+  background: var(--copio-color-surface);
+  border-top: 1px solid var(--copio-color-border);
+  z-index: 4;
+  box-sizing: border-box;
+}
+
+.copio-watermark-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--copio-color-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: var(--copio-radius-sm);
+  transition: color var(--copio-transition-fast), background var(--copio-transition-fast);
+}
+
+.copio-watermark-link strong {
+  font-weight: 700;
+  color: var(--copio-color-text);
+}
+
+.copio-watermark-link:hover,
+.copio-watermark-link:focus-visible {
+  color: var(--copio-color-primary);
+  background: var(--copio-color-surface-elevated);
+  outline: none;
+}
+
+.copio-watermark-link:hover strong,
+.copio-watermark-link:focus-visible strong {
+  color: var(--copio-color-primary);
+}
+
+.copio-watermark-link:focus-visible {
+  box-shadow: var(--copio-focus-ring);
+}
+
+.copio-watermark-icon {
+  flex-shrink: 0;
+  color: var(--copio-color-primary);
 }
 `;
 
