@@ -990,6 +990,32 @@ export const scannerCss = `
   z-index: 6;
 }
 
+.copio-filter-bar {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+
+.copio-filter-pill {
+  flex: 1 1 0;
+  appearance: none;
+  border: 1px solid var(--copio-color-border);
+  background: var(--copio-color-surface-elevated);
+  color: var(--copio-color-text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 6px;
+  border-radius: var(--copio-radius-sm, 6px);
+  cursor: pointer;
+}
+
+.copio-filter-pill[aria-pressed="true"] {
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--copio-color-primary);
+  border-color: var(--copio-color-primary);
+}
+
 .copio-edit-toolbar,
 .copio-toolbar-tools {
   display: flex;

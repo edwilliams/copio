@@ -52,7 +52,7 @@ export function cropRectToQuad(crop) {
 /**
  * Normalizes an edit stack object with safe defaults.
  * @param {Object} [edits]
- * @returns {{ crop: { x: number, y: number, w: number, h: number } | null, quad: { topLeft: { x: number, y: number }, topRight: { x: number, y: number }, bottomRight: { x: number, y: number }, bottomLeft: { x: number, y: number } } | null, rotate: 0|90|180|270, filter: 'none'|'bw' }}
+ * @returns {{ crop: { x: number, y: number, w: number, h: number } | null, quad: { topLeft: { x: number, y: number }, topRight: { x: number, y: number }, bottomRight: { x: number, y: number }, bottomLeft: { x: number, y: number } } | null, rotate: 0|90|180|270, filter: 'none'|'auto'|'grayscale'|'bw' }}
  */
 export function normalizeEditStack(edits = {}) {
   const crop = (edits && edits.crop && typeof edits.crop === 'object')
@@ -76,7 +76,9 @@ export function normalizeEditStack(edits = {}) {
     }
   }
 
-  const filter = (edits && edits.filter === 'bw') ? 'bw' : 'none';
+  const rawFilter = typeof edits?.filter === 'string' ? edits.filter.trim().toLowerCase() : 'none';
+  /** @type {'none'|'auto'|'grayscale'|'bw'} */
+  const filter = (rawFilter === 'auto' || rawFilter === 'grayscale' || rawFilter === 'bw') ? rawFilter : 'none';
 
   return { crop, quad, rotate, filter };
 }
@@ -93,7 +95,7 @@ export function hasActiveEdits(edits) {
     edits.crop ||
     normalizeQuad(edits.quad) ||
     (rot && rot !== 0) ||
-    (edits.filter && edits.filter !== 'none')
+    (edits.filter && edits.filter !== 'none' && edits.filter !== 'original')
   );
 }
 

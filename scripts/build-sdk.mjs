@@ -214,6 +214,7 @@ async function buildSdk() {
 
   // Also populate dist/js/lib for assetBase='<path>/dist' compatibility
   const libFiles = [
+    'copio-filter-worker.js',
     'cropper.js',
     'exifr.js',
     'jszip.min.js',
