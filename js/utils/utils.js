@@ -324,37 +324,32 @@ export function renderEditsToCanvas(imgOrCanvas, edits) {
   return workingCanvas;
 }
 
-let _filterWorker = null;
-let _filterWorkerUnavailable = false;
-let _inlineFilterMod = null;
-let _filterReqId = 1;
-const _filterPending = new Map();
+let _fw, _fwOff, _fMod, _fId = 1;
+const _fPend = new Map();
 
 function getFilterWorker() {
-  if (_filterWorkerUnavailable || typeof Worker === 'undefined') return null;
-  if (_filterWorker) return _filterWorker;
+  if (_fwOff || typeof Worker === 'undefined') return null;
+  if (_fw) return _fw;
   try {
     let url = resolveAssetUrl('js/lib/copio-filter-worker.js');
-    if (getAssetBase() === '.' && typeof location !== 'undefined' && location.pathname && location.pathname !== '/' && !location.pathname.endsWith('/index.html') && !url.startsWith('/') && !/^(https?:|blob:|data:)/i.test(url)) {
-      url = `/${url}`;
-    }
+    if (getAssetBase() === '.' && typeof location !== 'undefined' && location.pathname.length > 1 && !url.startsWith('/') && !/^(https?:|blob:|data:)/i.test(url)) url = `/${url}`;
     const w = new Worker(url, { type: 'module' });
-    w.onmessage = ({ data: { id, ok, buffer, error } = {} }) => {
-      const p = _filterPending.get(id);
+    w.onmessage = ({ data: d = {} }) => {
+      const p = _fPend.get(d.id);
       if (!p) return;
-      _filterPending.delete(id);
-      if (ok) p.resolve(new Uint8ClampedArray(buffer));
-      else p.reject(new Error(error || 'Filter worker error'));
+      _fPend.delete(d.id);
+      if (d.ok) p.resolve(new Uint8ClampedArray(d.buffer));
+      else p.reject(new Error(d.error));
     };
     w.onerror = () => {
-      _filterWorkerUnavailable = true;
-      _filterWorker = null;
-      _filterPending.forEach((p) => p.reject(new Error('Worker failed')));
-      _filterPending.clear();
+      _fwOff = true;
+      _fw = null;
+      _fPend.forEach((p) => p.reject(new Error('worker')));
+      _fPend.clear();
     };
-    return (_filterWorker = w);
+    return (_fw = w);
   } catch {
-    _filterWorkerUnavailable = true;
+    _fwOff = true;
     return null;
   }
 }
@@ -369,31 +364,25 @@ function getFilterWorker() {
  */
 export async function applyFilterLazy(imageData, filter) {
   if (!filter || filter === 'none' || filter === 'original') return imageData;
-  const worker = getFilterWorker();
-  if (worker) {
+  const w = getFilterWorker();
+  if (w) {
     try {
       const copy = new Uint8ClampedArray(imageData.data);
       const out = await new Promise((resolve, reject) => {
-        const id = _filterReqId++;
-        _filterPending.set(id, { resolve, reject });
-        worker.postMessage(
-          { id, filter, width: imageData.width, height: imageData.height, buffer: copy.buffer },
-          [copy.buffer],
-        );
+        const id = _fId++;
+        _fPend.set(id, { resolve, reject });
+        w.postMessage({ id, filter, width: imageData.width, height: imageData.height, buffer: copy.buffer }, [copy.buffer]);
       });
       imageData.data.set(out);
       return imageData;
-    } catch {
-      // Fall through to inline lazy import
-    }
+    } catch { /* fallback */ }
   }
-  if (!_inlineFilterMod) {
+  if (!_fMod) {
     const base = getAssetBase();
-    const fallbackPath = ['..', 'lib', 'copio-filter-worker.js'].join('/');
-    const modPath = base && base !== '.' ? resolveAssetUrl('js/lib/copio-filter-worker.js') : fallbackPath;
-    _inlineFilterMod = await import(/* @vite-ignore */ modPath);
+    const modPath = base && base !== '.' ? resolveAssetUrl('js/lib/copio-filter-worker.js') : ['..', 'lib', 'copio-filter-worker.js'].join('/');
+    _fMod = await import(/* @vite-ignore */ modPath);
   }
-  _inlineFilterMod.applyFilterToImageData(imageData, filter);
+  _fMod.applyFilterToImageData(imageData, filter);
   return imageData;
 }
 
