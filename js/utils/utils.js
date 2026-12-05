@@ -334,22 +334,12 @@ function getFilterWorker() {
   if (_filterWorkerUnavailable || typeof Worker === 'undefined') return null;
   if (_filterWorker) return _filterWorker;
   try {
-    const base = getAssetBase();
     let url = resolveAssetUrl('js/lib/copio-filter-worker.js');
-    if (
-      base === '.' &&
-      typeof location !== 'undefined' &&
-      location.pathname &&
-      location.pathname !== '/' &&
-      !location.pathname.endsWith('/index.html') &&
-      !url.startsWith('/') &&
-      !/^(https?:|blob:|data:)/i.test(url)
-    ) {
+    if (getAssetBase() === '.' && typeof location !== 'undefined' && location.pathname && location.pathname !== '/' && !location.pathname.endsWith('/index.html') && !url.startsWith('/') && !/^(https?:|blob:|data:)/i.test(url)) {
       url = `/${url}`;
     }
     const w = new Worker(url, { type: 'module' });
-    w.onmessage = (e) => {
-      const { id, ok, buffer, error } = e.data || {};
+    w.onmessage = ({ data: { id, ok, buffer, error } = {} }) => {
       const p = _filterPending.get(id);
       if (!p) return;
       _filterPending.delete(id);
@@ -359,11 +349,10 @@ function getFilterWorker() {
     w.onerror = () => {
       _filterWorkerUnavailable = true;
       _filterWorker = null;
-      for (const [, p] of _filterPending) p.reject(new Error('Worker failed'));
+      _filterPending.forEach((p) => p.reject(new Error('Worker failed')));
       _filterPending.clear();
     };
-    _filterWorker = w;
-    return w;
+    return (_filterWorker = w);
   } catch {
     _filterWorkerUnavailable = true;
     return null;

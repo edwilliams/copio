@@ -818,4 +818,6 @@ export class LicenseManager {
   }
 }
 
-const globalManager = new LicenseManager('', { inheritGlobal: false });
+const globalManager =
+  /** @type {any} */ (globalThis)[Symbol.for('copio.license.v1')] ||
+  (/** @type {any} */ (globalThis)[Symbol.for('copio.license.v1')] = new LicenseManager('', { inheritGlobal: false }));
