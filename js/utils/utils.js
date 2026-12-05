@@ -324,32 +324,47 @@ export function renderEditsToCanvas(imgOrCanvas, edits) {
   return workingCanvas;
 }
 
-let _fw, _fwOff, _fMod, _fId = 1;
-const _fPend = new Map();
+let _filterWorker = null;
+let _filterWorkerUnavailable = false;
+let _inlineFilterMod = null;
+let _filterReqId = 1;
+const _filterPending = new Map();
+
+function getFilterWorkerUrl() {
+  let url = resolveAssetUrl('js/lib/copio-filter-worker.js');
+  if (
+    getAssetBase() === '.' &&
+    typeof location !== 'undefined' &&
+    location.pathname.length > 1 &&
+    !url.startsWith('/') &&
+    !/^(https?:|blob:|data:)/i.test(url)
+  ) {
+    url = `/${url}`;
+  }
+  return url;
+}
 
 function getFilterWorker() {
-  if (_fwOff || typeof Worker === 'undefined') return null;
-  if (_fw) return _fw;
+  if (_filterWorkerUnavailable || typeof Worker === 'undefined') return null;
+  if (_filterWorker) return _filterWorker;
   try {
-    let url = resolveAssetUrl('js/lib/copio-filter-worker.js');
-    if (getAssetBase() === '.' && typeof location !== 'undefined' && location.pathname.length > 1 && !url.startsWith('/') && !/^(https?:|blob:|data:)/i.test(url)) url = `/${url}`;
-    const w = new Worker(url, { type: 'module' });
+    const w = new Worker(getFilterWorkerUrl(), { type: 'module' });
     w.onmessage = ({ data: d = {} }) => {
-      const p = _fPend.get(d.id);
+      const p = _filterPending.get(d.id);
       if (!p) return;
-      _fPend.delete(d.id);
+      _filterPending.delete(d.id);
       if (d.ok) p.resolve(new Uint8ClampedArray(d.buffer));
-      else p.reject(new Error(d.error));
+      else p.reject(new Error(d.error || 'Filter worker error'));
     };
     w.onerror = () => {
-      _fwOff = true;
-      _fw = null;
-      _fPend.forEach((p) => p.reject(new Error('worker')));
-      _fPend.clear();
+      _filterWorkerUnavailable = true;
+      _filterWorker = null;
+      _filterPending.forEach((p) => p.reject(new Error('Filter worker failed')));
+      _filterPending.clear();
     };
-    return (_fw = w);
+    return (_filterWorker = w);
   } catch {
-    _fwOff = true;
+    _filterWorkerUnavailable = true;
     return null;
   }
 }
@@ -364,25 +379,39 @@ function getFilterWorker() {
  */
 export async function applyFilterLazy(imageData, filter) {
   if (!filter || filter === 'none' || filter === 'original') return imageData;
-  const w = getFilterWorker();
-  if (w) {
+  const worker = getFilterWorker();
+  if (worker) {
     try {
       const copy = new Uint8ClampedArray(imageData.data);
       const out = await new Promise((resolve, reject) => {
-        const id = _fId++;
-        _fPend.set(id, { resolve, reject });
-        w.postMessage({ id, filter, width: imageData.width, height: imageData.height, buffer: copy.buffer }, [copy.buffer]);
+        const id = _filterReqId++;
+        _filterPending.set(id, { resolve, reject });
+        worker.postMessage(
+          { id, filter, width: imageData.width, height: imageData.height, buffer: copy.buffer },
+          [copy.buffer],
+        );
       });
       imageData.data.set(out);
       return imageData;
-    } catch { /* fallback */ }
+    } catch {
+      // Fall through to inline lazy import
+    }
   }
-  if (!_fMod) {
-    const base = getAssetBase();
-    const modPath = base && base !== '.' ? resolveAssetUrl('js/lib/copio-filter-worker.js') : ['..', 'lib', 'copio-filter-worker.js'].join('/');
-    _fMod = await import(/* @vite-ignore */ modPath);
+  if (!_inlineFilterMod) {
+    const fallbackRelative = ['..', 'lib', 'copio-filter-worker.js'].join('/');
+    if (typeof location !== 'undefined') {
+      try {
+        _inlineFilterMod = await import(/* @vite-ignore */ getFilterWorkerUrl());
+      } catch {
+        _inlineFilterMod = await import(/* @vite-ignore */ fallbackRelative);
+      }
+    } else {
+      const base = getAssetBase();
+      const modPath = base && base !== '.' ? resolveAssetUrl('js/lib/copio-filter-worker.js') : fallbackRelative;
+      _inlineFilterMod = await import(/* @vite-ignore */ modPath);
+    }
   }
-  _fMod.applyFilterToImageData(imageData, filter);
+  _inlineFilterMod.applyFilterToImageData(imageData, filter);
   return imageData;
 }
 

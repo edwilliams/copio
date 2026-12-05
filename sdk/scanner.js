@@ -1062,7 +1062,20 @@ export class CopioScanner extends BaseElement {
       this.#syncGatedButton(shadow.getElementById('btn-filter-bw'), 'filter', 'Toggle B&W filter');
       const filterBar = shadow.getElementById('filter-mode-bar');
       if (filterBar) {
-        filterBar.style.display = this.getFeatureGateReason('filter') === 'disabled' ? 'none' : 'flex';
+        const filterReason = this.getFeatureGateReason('filter');
+        filterBar.style.display = filterReason === 'disabled' ? 'none' : 'flex';
+        const isCommercialLocked = filterReason === 'commercial';
+        const filterLabel = getFeatureLabel('filter');
+        filterBar.querySelectorAll('[data-filter]:not([data-filter="none"])').forEach((el) => {
+          const btn = /** @type {HTMLElement} */ (el);
+          if (isCommercialLocked) {
+            btn.setAttribute('data-commercial-locked', 'true');
+            btn.title = `${filterLabel} — Requires Copio Commercial`;
+          } else {
+            btn.removeAttribute('data-commercial-locked');
+            btn.removeAttribute('title');
+          }
+        });
       }
       this.#syncGatedButton(shadow.getElementById('btn-ocr'), 'ocr', 'Recognize text');
 

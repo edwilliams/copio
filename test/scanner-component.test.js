@@ -460,7 +460,7 @@ describe('CPO-034: <copio-scanner> Embeddable Custom Element', () => {
       const html = await res.text();
 
       expect(html).to.include("import { COPIO_EVENTS } from './dist/scanner.js'");
-      expect(html).to.include("import { registerService } from './dist/core.js'");
+      expect(html).to.include("import { registerService, LicenseManager } from './dist/core.js'");
       expect(html).to.include('<copio-scanner');
       expect(html).to.include('data-container-btn="modal"');
       expect(html).to.include('data-container-btn="drawer"');
