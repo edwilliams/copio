@@ -105,6 +105,7 @@ export class CopioScanner extends BaseElement {
   #undoRemaining = 0;
   #commercialNoticeTimer = null;
   #renderPromise = null;
+  #renderDirty = false;
   #sessionDocId = null;
   #cameraStream = null;
   #wasStreamingBeforeHide = false;
@@ -544,6 +545,12 @@ export class CopioScanner extends BaseElement {
 
           <!-- Bottom Action Toolbar -->
           <footer class="copio-toolbar" part="toolbar" id="workbench-toolbar">
+            <div class="copio-filter-bar" id="filter-mode-bar" role="group" aria-label="Colour mode">
+              <button type="button" class="copio-filter-pill" id="btn-filter-original" data-filter="none">Original</button>
+              <button type="button" class="copio-filter-pill" id="btn-filter-auto" data-filter="auto">Auto</button>
+              <button type="button" class="copio-filter-pill" id="btn-filter-grayscale" data-filter="grayscale">Gray</button>
+              <button type="button" class="copio-filter-pill" id="btn-filter-bw-pill" data-filter="bw">B&amp;W</button>
+            </div>
             <div class="copio-toolbar-tools">
               <button type="button" class="copio-tool-btn" id="btn-retake" title="Retake page">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -716,6 +723,12 @@ export class CopioScanner extends BaseElement {
 
     shadow.getElementById('btn-filter-bw')?.addEventListener('click', async () => {
       await this.#toggleActivePageBw();
+    });
+    shadow.getElementById('filter-mode-bar')?.addEventListener('click', async (e) => {
+      const btn = /** @type {HTMLElement|null} */ (e.target)?.closest?.('[data-filter]');
+      if (!btn) return;
+      const mode = btn.getAttribute('data-filter') || 'none';
+      await this.#setActivePageFilter(mode);
     });
 
     shadow.getElementById('btn-crop')?.addEventListener('click', async () => {
@@ -968,12 +981,16 @@ export class CopioScanner extends BaseElement {
   async #syncView() {
     if (!this.shadowRoot) return;
     if (this.#renderPromise) {
+      this.#renderDirty = true;
       return this.#renderPromise;
     }
     this.#renderPromise = (async () => {
       try {
-        await Promise.resolve();
-        await this.#doSyncView();
+        do {
+          this.#renderDirty = false;
+          await Promise.resolve();
+          await this.#doSyncView();
+        } while (this.#renderDirty);
       } finally {
         this.#renderPromise = null;
       }
@@ -1043,6 +1060,23 @@ export class CopioScanner extends BaseElement {
       // Tier-gated toolbar buttons: hide when disabled by config, show tasteful
       // "Requires Copio Commercial" affordance when gated by Community licence (CPO-054).
       this.#syncGatedButton(shadow.getElementById('btn-filter-bw'), 'filter', 'Toggle B&W filter');
+      const filterBar = shadow.getElementById('filter-mode-bar');
+      if (filterBar) {
+        const filterReason = this.getFeatureGateReason('filter');
+        filterBar.style.display = filterReason === 'disabled' ? 'none' : 'flex';
+        const isCommercialLocked = filterReason === 'commercial';
+        const filterLabel = getFeatureLabel('filter');
+        filterBar.querySelectorAll('[data-filter]:not([data-filter="none"])').forEach((el) => {
+          const btn = /** @type {HTMLElement} */ (el);
+          if (isCommercialLocked) {
+            btn.setAttribute('data-commercial-locked', 'true');
+            btn.title = `${filterLabel} — Requires Copio Commercial`;
+          } else {
+            btn.removeAttribute('data-commercial-locked');
+            btn.removeAttribute('title');
+          }
+        });
+      }
       this.#syncGatedButton(shadow.getElementById('btn-ocr'), 'ocr', 'Recognize text');
 
       // "Powered by Copio" watermark: visible in Community mode, absent with a valid commercial key (CPO-055).
@@ -1156,6 +1190,13 @@ export class CopioScanner extends BaseElement {
       } else if (cropLayer) {
         cropLayer.remove();
       }
+
+      const activeFilter = activePage.edits?.filter || 'none';
+      const btnBw = shadow.getElementById('btn-filter-bw');
+      if (btnBw) btnBw.setAttribute('aria-pressed', activeFilter === 'bw' ? 'true' : 'false');
+      shadow.querySelectorAll('#filter-mode-bar [data-filter]').forEach((el) => {
+        el.setAttribute('aria-pressed', el.getAttribute('data-filter') === activeFilter ? 'true' : 'false');
+      });
 
       // Crop button text
       const cropBtnLabel = shadow.getElementById('crop-btn-label');
@@ -1902,34 +1943,27 @@ export class CopioScanner extends BaseElement {
     }, 6000);
   }
 
-  async #toggleActivePageBw() {
-    const pages = await this.getPages();
-    const activePage = pages[this.#activePageIndex];
+  async #setActivePageFilter(newFilter) {
+    const activePage = (await this.getPages())[this.#activePageIndex];
     if (!activePage) return;
-
-    const currentFilter = activePage.edits?.filter || 'none';
-    const newFilter = currentFilter === 'bw' ? 'none' : 'bw';
-
-    if (newFilter !== 'none') {
+    const target = (newFilter === 'auto' || newFilter === 'grayscale' || newFilter === 'bw') ? newFilter : 'none';
+    if (target !== 'none') {
       const reason = this.getFeatureGateReason('filter');
       if (reason === 'commercial') {
         this.#showCommercialNotice('filter');
         return;
       }
-      if (reason === 'disabled') {
-        return;
-      }
+      if (reason === 'disabled') return;
     }
-
-    if (this.#cropMode) {
-      this.#cropMode = false;
-      this.#draftQuad = null;
-    }
-
-    await this.#engine.applyEdit(this.#targetDocId, activePage.id, {
-      filter: newFilter,
-    });
+    this.#cropMode = false;
+    this.#draftQuad = null;
+    await this.#engine.applyEdit(this.#targetDocId, activePage.id, { filter: target });
     await this.#syncView();
+  }
+
+  async #toggleActivePageBw() {
+    const activePage = (await this.getPages())[this.#activePageIndex];
+    if (activePage) await this.#setActivePageFilter(activePage.edits?.filter === 'bw' ? 'none' : 'bw');
   }
 
   async #toggleCropMode() {

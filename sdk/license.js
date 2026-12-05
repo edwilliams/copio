@@ -77,7 +77,7 @@ export const FEATURE_TIERS = Object.freeze({
  */
 const FEATURE_LABELS = Object.freeze({
   ocr: 'Text Recognition (OCR)',
-  filter: 'Sauvola B&W Filter',
+  filter: 'Colour & Enhancement Filters',
   'pdf-searchable': 'Searchable PDF Export',
   'pdf-multipage': 'Multi-page PDF Export',
   'pdf-import': 'Multi-page PDF Import',
@@ -818,4 +818,6 @@ export class LicenseManager {
   }
 }
 
-const globalManager = new LicenseManager('', { inheritGlobal: false });
+const globalManager =
+  /** @type {any} */ (globalThis)[Symbol.for('copio.license.v1')] ||
+  (/** @type {any} */ (globalThis)[Symbol.for('copio.license.v1')] = new LicenseManager('', { inheritGlobal: false }));

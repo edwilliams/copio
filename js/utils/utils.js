@@ -2,6 +2,7 @@
 import exifr from '../lib/exifr.js';
 import { normalizeQuad } from '../../sdk/models.js';
 import { warpPerspectiveToCanvas } from './perspective.js';
+import { getAssetBase, resolveAssetUrl } from './module-loader.js';
 
 export async function extractExif(file) {
   try {
@@ -211,7 +212,8 @@ export function normalizeEdits(edits) {
   const quad = normalizeQuad(edits.quad);
   const rawRot = edits.rotation !== undefined ? edits.rotation : edits.rotate;
   const rotation = ((Math.round(Number(rawRot) || 0) % 360) + 360) % 360;
-  const filter = (edits.filter === 'bw') ? 'bw' : 'none';
+  const rawFilter = typeof edits.filter === 'string' ? edits.filter.trim().toLowerCase() : 'none';
+  const filter = (rawFilter === 'auto' || rawFilter === 'grayscale' || rawFilter === 'bw') ? rawFilter : 'none';
   return { crop, quad, rotation, filter };
 }
 
@@ -227,12 +229,14 @@ export function hasActiveEdits(edits) {
 }
 
 /**
- * Renders an image or canvas through the edit stack synchronously onto a new canvas.
+ * Renders geometry-only edits (quad warp or rectangular crop + rotation) onto a new canvas.
+ * Separated from filter application so `<copio-scanner>` can offload filters to the lazy
+ * worker without bundling synchronous filter algorithms into the initial entry chunk (CPO-071).
  * @param {HTMLImageElement|HTMLCanvasElement} imgOrCanvas
  * @param {Object} [edits]
  * @returns {HTMLCanvasElement}
  */
-export function renderEditsToCanvas(imgOrCanvas, edits) {
+export function renderGeometryToCanvas(imgOrCanvas, edits) {
   const norm = normalizeEdits(edits);
   const srcWidth = /** @type {any} */ (imgOrCanvas).naturalWidth || imgOrCanvas.width || 0;
   const srcHeight = /** @type {any} */ (imgOrCanvas).naturalHeight || imgOrCanvas.height || 0;
@@ -288,21 +292,133 @@ export function renderEditsToCanvas(imgOrCanvas, edits) {
     workingCanvas = rotCanvas;
   }
 
+  return workingCanvas;
+}
+
+/**
+ * Renders an image or canvas through the edit stack synchronously onto a new canvas.
+ * @param {HTMLImageElement|HTMLCanvasElement} imgOrCanvas
+ * @param {Object} [edits]
+ * @returns {HTMLCanvasElement}
+ */
+export function renderEditsToCanvas(imgOrCanvas, edits) {
+  const norm = normalizeEdits(edits);
+  const workingCanvas = renderGeometryToCanvas(imgOrCanvas, norm);
+
   // 3. Filter
-  if (norm.filter === 'bw') {
+  if (norm.filter === 'bw' || norm.filter === 'grayscale') {
     const wCtx = workingCanvas.getContext('2d');
     const imgData = wCtx.getImageData(0, 0, workingCanvas.width, workingCanvas.height);
-    applySauvolaToImageData(imgData);
+    if (norm.filter === 'bw') {
+      applySauvolaToImageData(imgData);
+    } else {
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+        d[i] = d[i + 1] = d[i + 2] = g;
+      }
+    }
     wCtx.putImageData(imgData, 0, 0);
   }
 
   return workingCanvas;
 }
 
+let _filterWorker = null;
+let _filterWorkerUnavailable = false;
+let _inlineFilterMod = null;
+let _filterReqId = 1;
+const _filterPending = new Map();
+
+function getFilterWorkerUrl() {
+  let url = resolveAssetUrl('js/lib/copio-filter-worker.js');
+  if (
+    getAssetBase() === '.' &&
+    typeof location !== 'undefined' &&
+    location.pathname.length > 1 &&
+    !url.startsWith('/') &&
+    !/^(https?:|blob:|data:)/i.test(url)
+  ) {
+    url = `/${url}`;
+  }
+  return url;
+}
+
+function getFilterWorker() {
+  if (_filterWorkerUnavailable || typeof Worker === 'undefined') return null;
+  if (_filterWorker) return _filterWorker;
+  try {
+    const w = new Worker(getFilterWorkerUrl(), { type: 'module' });
+    w.onmessage = ({ data: d = {} }) => {
+      const p = _filterPending.get(d.id);
+      if (!p) return;
+      _filterPending.delete(d.id);
+      if (d.ok) p.resolve(new Uint8ClampedArray(d.buffer));
+      else p.reject(new Error(d.error || 'Filter worker error'));
+    };
+    w.onerror = () => {
+      _filterWorkerUnavailable = true;
+      _filterWorker = null;
+      _filterPending.forEach((p) => p.reject(new Error('Filter worker failed')));
+      _filterPending.clear();
+    };
+    return (_filterWorker = w);
+  } catch {
+    _filterWorkerUnavailable = true;
+    return null;
+  }
+}
+
+/**
+ * Runs a colour-mode filter (`auto`, `grayscale`, `bw`) asynchronously in the
+ * lazy Web Worker (`js/lib/copio-filter-worker.js`), falling back to dynamic
+ * import in environments without Workers.
+ * @param {ImageData} imageData
+ * @param {string} filter
+ * @returns {Promise<ImageData>}
+ */
+export async function applyFilterLazy(imageData, filter) {
+  if (!filter || filter === 'none' || filter === 'original') return imageData;
+  const worker = getFilterWorker();
+  if (worker) {
+    try {
+      const copy = new Uint8ClampedArray(imageData.data);
+      const out = await new Promise((resolve, reject) => {
+        const id = _filterReqId++;
+        _filterPending.set(id, { resolve, reject });
+        worker.postMessage(
+          { id, filter, width: imageData.width, height: imageData.height, buffer: copy.buffer },
+          [copy.buffer],
+        );
+      });
+      imageData.data.set(out);
+      return imageData;
+    } catch {
+      // Fall through to inline lazy import
+    }
+  }
+  if (!_inlineFilterMod) {
+    const fallbackRelative = ['..', 'lib', 'copio-filter-worker.js'].join('/');
+    if (typeof location !== 'undefined') {
+      try {
+        _inlineFilterMod = await import(/* @vite-ignore */ getFilterWorkerUrl());
+      } catch {
+        _inlineFilterMod = await import(/* @vite-ignore */ fallbackRelative);
+      }
+    } else {
+      const base = getAssetBase();
+      const modPath = base && base !== '.' ? resolveAssetUrl('js/lib/copio-filter-worker.js') : fallbackRelative;
+      _inlineFilterMod = await import(/* @vite-ignore */ modPath);
+    }
+  }
+  _inlineFilterMod.applyFilterToImageData(imageData, filter);
+  return imageData;
+}
+
 /**
  * Applies non-destructive edits to an original image src.
  * Resolves to the derived data URL.
- * 
+ *
  * @param {string} originalSrc
  * @param {Object} [edits]
  * @returns {Promise<string>}
@@ -316,11 +432,17 @@ export function applyEdits(originalSrc, edits) {
 
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.onload = () => {
+    img.onload = async () => {
       try {
         const isPng = originalSrc.startsWith('data:image/png');
         const format = isPng ? 'image/png' : 'image/jpeg';
-        const canvas = renderEditsToCanvas(img, norm);
+        const canvas = renderGeometryToCanvas(img, norm);
+        if (norm.filter !== 'none') {
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          await applyFilterLazy(imgData, norm.filter);
+          ctx.putImageData(imgData, 0, 0);
+        }
         resolve(canvas.toDataURL(format, isPng ? undefined : 0.82));
       } catch (err) {
         reject(err);
