@@ -267,7 +267,7 @@ describe('CPO-093: Interactive Phone-to-Desktop Handoff Demo in SDK Sandbox', fu
       expect(desktopEl.state).to.equal('connected');
     });
 
-    it('renders all 6 edit tools on a single row and keeps the Send to Computer button visible inside compact mobile viewports', async () => {
+    it('renders all 5 edit tools on a single row and keeps the Send to Computer button visible inside compact mobile viewports', async () => {
       const desktopEl = document.createElement('copio-handoff');
       fixtureContainer.appendChild(desktopEl);
       await wait(50);
@@ -298,11 +298,11 @@ describe('CPO-093: Interactive Phone-to-Desktop Handoff Demo in SDK Sandbox', fu
 
       expect(mobileScanner.stage).to.equal('workbench');
 
-      // 1. All 6 edit tool buttons (Retake, Crop, Rotate, B&W, OCR, Delete) fit on a single row
+      // 1. All 5 edit tool buttons (Retake, Crop, Rotate, OCR, Delete) fit on a single row
       const toolButtons = Array.from(
         mobileScanner.shadowRoot.querySelectorAll('.copio-toolbar-tools .copio-tool-btn')
       );
-      expect(toolButtons.length).to.equal(6);
+      expect(toolButtons.length).to.equal(5);
       const firstTop = Math.round(toolButtons[0].getBoundingClientRect().top);
       for (const btn of toolButtons) {
         expect(Math.abs(Math.round(btn.getBoundingClientRect().top) - firstTop)).to.be.at.most(2);
