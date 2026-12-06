@@ -997,6 +997,7 @@ export const scannerCss = `
 }
 
 .copio-filter-pill {
+  position: relative;
   flex: 1 1 0;
   appearance: none;
   border: 1px solid var(--copio-color-border);
@@ -1008,10 +1009,6 @@ export const scannerCss = `
   padding: 5px 6px;
   border-radius: var(--copio-radius-sm, 6px);
   cursor: pointer;
-}
-
-.copio-filter-pill[data-commercial-locked="true"] {
-  opacity: 0.72;
 }
 
 .copio-filter-pill[aria-pressed="true"],

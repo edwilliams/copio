@@ -547,9 +547,9 @@ export class CopioScanner extends BaseElement {
           <footer class="copio-toolbar" part="toolbar" id="workbench-toolbar">
             <div class="copio-filter-bar" id="filter-mode-bar" role="group" aria-label="Colour mode">
               <button type="button" class="copio-filter-pill" id="btn-filter-original" data-filter="none">Original</button>
-              <button type="button" class="copio-filter-pill" id="btn-filter-auto" data-filter="auto">Auto</button>
-              <button type="button" class="copio-filter-pill" id="btn-filter-grayscale" data-filter="grayscale">Gray</button>
-              <button type="button" class="copio-filter-pill" id="btn-filter-bw-pill" data-filter="bw">B&amp;W</button>
+              <button type="button" class="copio-filter-pill" id="btn-filter-auto" data-filter="auto"><span class="copio-commercial-badge" aria-hidden="true" style="display:none;">PRO</span>Auto</button>
+              <button type="button" class="copio-filter-pill" id="btn-filter-grayscale" data-filter="grayscale"><span class="copio-commercial-badge" aria-hidden="true" style="display:none;">PRO</span>Gray</button>
+              <button type="button" class="copio-filter-pill" id="btn-filter-bw-pill" data-filter="bw"><span class="copio-commercial-badge" aria-hidden="true" style="display:none;">PRO</span>B&amp;W</button>
             </div>
             <div class="copio-toolbar-tools">
               <button type="button" class="copio-tool-btn" id="btn-retake" title="Retake page">
@@ -573,15 +573,6 @@ export class CopioScanner extends BaseElement {
                   <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
                 </svg>
                 <span>Rotate</span>
-              </button>
-
-              <button type="button" class="copio-tool-btn" id="btn-filter-bw" title="Toggle B&W filter">
-                <span class="copio-commercial-badge" aria-hidden="true" style="display:none;">PRO</span>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="12" cy="12" r="10"/>
-                  <path d="M12 2a10 10 0 0 1 0 20z" fill="currentColor"/>
-                </svg>
-                <span>B&W</span>
               </button>
 
               <button type="button" class="copio-tool-btn" id="btn-ocr" title="Recognize text">
@@ -721,9 +712,6 @@ export class CopioScanner extends BaseElement {
       await this.#rotateActivePage();
     });
 
-    shadow.getElementById('btn-filter-bw')?.addEventListener('click', async () => {
-      await this.#toggleActivePageBw();
-    });
     shadow.getElementById('filter-mode-bar')?.addEventListener('click', async (e) => {
       const btn = /** @type {HTMLElement|null} */ (e.target)?.closest?.('[data-filter]');
       if (!btn) return;
@@ -1059,23 +1047,12 @@ export class CopioScanner extends BaseElement {
 
       // Tier-gated toolbar buttons: hide when disabled by config, show tasteful
       // "Requires Copio Commercial" affordance when gated by Community licence (CPO-054).
-      this.#syncGatedButton(shadow.getElementById('btn-filter-bw'), 'filter', 'Toggle B&W filter');
       const filterBar = shadow.getElementById('filter-mode-bar');
       if (filterBar) {
-        const filterReason = this.getFeatureGateReason('filter');
-        filterBar.style.display = filterReason === 'disabled' ? 'none' : 'flex';
-        const isCommercialLocked = filterReason === 'commercial';
-        const filterLabel = getFeatureLabel('filter');
-        filterBar.querySelectorAll('[data-filter]:not([data-filter="none"])').forEach((el) => {
-          const btn = /** @type {HTMLElement} */ (el);
-          if (isCommercialLocked) {
-            btn.setAttribute('data-commercial-locked', 'true');
-            btn.title = `${filterLabel} — Requires Copio Commercial`;
-          } else {
-            btn.removeAttribute('data-commercial-locked');
-            btn.removeAttribute('title');
-          }
-        });
+        filterBar.style.display = this.getFeatureGateReason('filter') === 'disabled' ? 'none' : 'flex';
+        this.#syncGatedButton(shadow.getElementById('btn-filter-auto'), 'filter', 'Auto-enhance colour mode');
+        this.#syncGatedButton(shadow.getElementById('btn-filter-grayscale'), 'filter', 'Grayscale colour mode');
+        this.#syncGatedButton(shadow.getElementById('btn-filter-bw-pill'), 'filter', 'B&W colour mode');
       }
       this.#syncGatedButton(shadow.getElementById('btn-ocr'), 'ocr', 'Recognize text');
 
@@ -1192,8 +1169,6 @@ export class CopioScanner extends BaseElement {
       }
 
       const activeFilter = activePage.edits?.filter || 'none';
-      const btnBw = shadow.getElementById('btn-filter-bw');
-      if (btnBw) btnBw.setAttribute('aria-pressed', activeFilter === 'bw' ? 'true' : 'false');
       shadow.querySelectorAll('#filter-mode-bar [data-filter]').forEach((el) => {
         el.setAttribute('aria-pressed', el.getAttribute('data-filter') === activeFilter ? 'true' : 'false');
       });
