@@ -866,7 +866,7 @@ export class CopioEngine extends EventTarget {
    * @returns {Promise<Object>}
    */
   async applyEdit(docId, pageId, edits) {
-    if (edits && edits.filter && edits.filter !== 'none') {
+    if (edits && edits.filter && edits.filter !== 'none' && edits.filter !== 'original') {
       this.#assertFeatureEnabled('filter');
     }
 

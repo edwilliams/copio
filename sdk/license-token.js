@@ -31,7 +31,9 @@ export const LICENSE_TIERS = Object.freeze(['indie', 'pro', 'enterprise']);
  *
  * @type {Readonly<Record<string, string>>}
  */
-export const LICENSE_PUBLIC_KEYS = Object.freeze({});
+export const LICENSE_PUBLIC_KEYS = Object.freeze({
+  'k2026-01': 'UmuO2ieiwwM-3EIKIMrwzF1-KIjf6XwjyL4NrQ33sN0',
+});
 
 const ED25519_ALGORITHM = Object.freeze({ name: 'Ed25519' });
 const ED25519_PUBLIC_KEY_BYTES = 32;

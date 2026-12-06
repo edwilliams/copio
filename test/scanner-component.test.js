@@ -460,7 +460,7 @@ describe('CPO-034: <copio-scanner> Embeddable Custom Element', () => {
       const html = await res.text();
 
       expect(html).to.include("import { COPIO_EVENTS } from './dist/scanner.js'");
-      expect(html).to.include("import { registerService } from './dist/core.js'");
+      expect(html).to.include("import { registerService, LicenseManager } from './dist/core.js'");
       expect(html).to.include('<copio-scanner');
       expect(html).to.include('data-container-btn="modal"');
       expect(html).to.include('data-container-btn="drawer"');
@@ -534,8 +534,10 @@ describe('CPO-034: <copio-scanner> Embeddable Custom Element', () => {
         const origUrl = initialPages[0].originalSrc;
         expect(origUrl).to.exist;
 
-        const btnBw = scanner.shadowRoot.querySelector('#btn-filter-bw');
+        const btnBw = scanner.shadowRoot.querySelector('#btn-filter-bw-pill');
+        const btnOriginal = scanner.shadowRoot.querySelector('#btn-filter-original');
         expect(btnBw).to.exist;
+        expect(btnOriginal).to.exist;
 
         // Turn B&W on
         btnBw.click();
@@ -551,8 +553,8 @@ describe('CPO-034: <copio-scanner> Embeddable Custom Element', () => {
         expect(stageImg.src).to.not.equal(initialSrc);
         expect(pages[0].originalSrc).to.equal(origUrl);
 
-        // Turn B&W off (restore color)
-        btnBw.click();
+        // Turn B&W off (restore original color)
+        btnOriginal.click();
         for (let i = 0; i < 20; i++) {
           pages = await scanner.getPages();
           if (pages[0]?.edits?.filter === 'none') break;

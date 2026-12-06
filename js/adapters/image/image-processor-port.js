@@ -39,7 +39,7 @@ export class ImageProcessorPort {
   /**
    * Applies an adaptive or tonal filter to an image source.
    * @param {string} _src
-   * @param {'bw'|'none'} _filter
+   * @param {'none'|'original'|'auto'|'grayscale'|'bw'} _filter
    * @returns {Promise<string>}
    */
   async applyFilter(_src, _filter) {

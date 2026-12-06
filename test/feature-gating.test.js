@@ -47,7 +47,7 @@ describe('CPO-054: Feature Gating by Tier in <copio-scanner>', () => {
     expect(scanner.getFeatureGateReason('filter')).to.equal('commercial');
     expect(scanner.getFeatureGateReason('ocr')).to.equal('commercial');
 
-    const btnBw = scanner.shadowRoot.getElementById('btn-filter-bw');
+    const btnBw = scanner.shadowRoot.getElementById('btn-filter-bw-pill');
     const btnOcr = scanner.shadowRoot.getElementById('btn-ocr');
 
     // Visible with PRO badge and locked affordance (not silently hidden!)
@@ -76,7 +76,7 @@ describe('CPO-054: Feature Gating by Tier in <copio-scanner>', () => {
     expect(scanner.getFeatureGateReason('filter')).to.equal('disabled');
     expect(scanner.getFeatureGateReason('ocr')).to.equal('disabled');
 
-    const btnBw = scanner.shadowRoot.getElementById('btn-filter-bw');
+    const btnBw = scanner.shadowRoot.getElementById('btn-filter-bw-pill');
     const btnOcr = scanner.shadowRoot.getElementById('btn-ocr');
     expect(btnBw.style.display).to.equal('none');
     expect(btnOcr.style.display).to.equal('none');
@@ -98,7 +98,7 @@ describe('CPO-054: Feature Gating by Tier in <copio-scanner>', () => {
     await scanner.addFiles([file]);
 
     // Click locked B&W button
-    const btnBw = scanner.shadowRoot.getElementById('btn-filter-bw');
+    const btnBw = scanner.shadowRoot.getElementById('btn-filter-bw-pill');
     btnBw.click();
     await new Promise((r) => setTimeout(r, 20));
 
@@ -157,7 +157,7 @@ describe('CPO-054: Feature Gating by Tier in <copio-scanner>', () => {
     const file = await createDummyImageFile();
     await scanner.addFiles([file]);
 
-    const btnBw = scanner.shadowRoot.getElementById('btn-filter-bw');
+    const btnBw = scanner.shadowRoot.getElementById('btn-filter-bw-pill');
     const btnOcr = scanner.shadowRoot.getElementById('btn-ocr');
     expect(btnBw.getAttribute('data-commercial-locked')).to.equal('true');
     expect(btnOcr.getAttribute('data-commercial-locked')).to.equal('true');

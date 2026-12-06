@@ -1006,6 +1006,19 @@
           </label>
         </div>
 
+        <!-- Licence Key Tester -->
+        <div class="control-group" role="group" aria-label="Commercial Licence Key">
+          <span class="control-label">Licence</span>
+          <input
+            type="password"
+            id="sandbox-license-input"
+            placeholder="Paste copio_lic_v1..."
+            aria-label="Commercial licence key"
+            style="width:140px;padding:4px 8px;border-radius:6px;border:1px solid var(--sandbox-border);background:var(--sandbox-bg);color:var(--sandbox-text);font-size:11px;font-family:monospace;"
+          />
+          <span id="sandbox-license-status" class="sandbox-brand-tag" style="font-size:10px;">Community</span>
+        </div>
+
         <!-- Inspector Toggle -->
         <button type="button" class="seg-btn" id="toggle-inspector-btn" aria-pressed="true" style="border: 1px solid var(--sandbox-border);">
           Inspector <span id="event-count-badge" class="sandbox-brand-tag" style="margin-left:4px;">0</span>
@@ -1287,7 +1300,7 @@
 
   <script type="module">
     import { COPIO_EVENTS } from './dist/scanner.js';
-    import { registerService } from './dist/core.js';
+    import { registerService, LicenseManager } from './dist/core.js';
     import { ScanicWasmEdgeAdapter } from './dist/adapters/edge/scanic-wasm-adapter.js';
     import * as ocrService from './dist/ocr.js';
     import * as exportService from './dist/export.js';
@@ -1343,6 +1356,39 @@
     registerService('ocr', ocrService);
     registerService('pdf', exportService);
     registerService('export', exportService);
+
+    // Wire optional commercial licence key input in sandbox controls (persisted in sessionStorage only)
+    const licenseInput = document.getElementById('sandbox-license-input');
+    const licenseStatus = document.getElementById('sandbox-license-status');
+    const applySandboxLicense = async (rawKey) => {
+      const key = (rawKey || '').trim();
+      try {
+        if (key) sessionStorage.setItem('copio_sandbox_license', key);
+        else sessionStorage.removeItem('copio_sandbox_license');
+      } catch {}
+      const info = await LicenseManager.setLicenseKey(key);
+      if (licenseStatus) {
+        if (info?.valid) {
+          licenseStatus.textContent = info.tier.toUpperCase();
+          licenseStatus.style.color = '#22c55e';
+        } else if (key) {
+          licenseStatus.textContent = info?.code === 'expired' ? 'Expired' : 'Invalid';
+          licenseStatus.style.color = '#f87171';
+        } else {
+          licenseStatus.textContent = 'Community';
+          licenseStatus.style.color = '';
+        }
+      }
+    };
+    if (licenseInput) {
+      let savedKey = '';
+      try { savedKey = sessionStorage.getItem('copio_sandbox_license') || ''; } catch {}
+      if (savedKey) {
+        licenseInput.value = savedKey;
+        applySandboxLicense(savedKey);
+      }
+      licenseInput.addEventListener('input', (e) => applySandboxLicense(e.target.value));
+    }
 
     // Unregister any legacy PWA service workers so copio.netlify.app always serves fresh SDK assets
     if ('serviceWorker' in navigator) {

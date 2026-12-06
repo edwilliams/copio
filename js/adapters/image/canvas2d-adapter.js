@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0
 /**
- * Canvas2DAdapter (CPO-045 ImageProcessorPort implementation)
- * 
- * Uses browser Canvas2D and image utilities (renderEditsToCanvas)
- * for non-destructive rendering of crop, rotate, and Sauvola B&W filters.
+ * Canvas2DAdapter (CPO-045 / CPO-071 ImageProcessorPort implementation)
+ *
+ * Uses browser Canvas2D for non-destructive crop & rotate, and delegates
+ * colour-mode filters (`auto`, `grayscale`, `bw`) to the lazy Web Worker
+ * (`js/lib/copio-filter-worker.js`) via `applyFilterLazy`.
  */
 import { ImageProcessorPort } from './image-processor-port.js';
-import { renderEditsToCanvas } from '../../utils/utils.js';
+import { renderGeometryToCanvas, applyFilterLazy } from '../../utils/utils.js';
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -19,7 +20,7 @@ function loadImage(src) {
 
 export class Canvas2DAdapter extends ImageProcessorPort {
   /**
-   * Applies non-destructive edits (crop, rotate, filter) to an original image source.
+   * Applies non-destructive edits (crop, quad, rotate, filter) to an original image source.
    * @param {string} originalSrc
    * @param {Object} edits
    * @returns {Promise<string>}
@@ -43,7 +44,17 @@ export class Canvas2DAdapter extends ImageProcessorPort {
       if (edits?.rotate !== undefined) {
         normalizedEdits.rotation = edits.rotate;
       }
-      const canvas = renderEditsToCanvas(img, normalizedEdits);
+
+      const rawFilter = typeof normalizedEdits.filter === 'string' ? normalizedEdits.filter.toLowerCase() : 'none';
+      const activeFilter = (rawFilter === 'auto' || rawFilter === 'grayscale' || rawFilter === 'bw') ? rawFilter : 'none';
+
+      const canvas = renderGeometryToCanvas(img, normalizedEdits);
+      if (activeFilter !== 'none') {
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        await applyFilterLazy(imgData, activeFilter);
+        ctx.putImageData(imgData, 0, 0);
+      }
       return canvas.toDataURL('image/jpeg', 0.92);
     } catch {
       return originalSrc;
@@ -71,9 +82,9 @@ export class Canvas2DAdapter extends ImageProcessorPort {
   }
 
   /**
-   * Applies Sauvola adaptive B&W threshold to an image source.
+   * Applies a colour-mode filter (`none`, `original`, `auto`, `grayscale`, `bw`) to an image source.
    * @param {string} src
-   * @param {'bw'|'none'} filter
+   * @param {'none'|'original'|'auto'|'grayscale'|'bw'} filter
    * @returns {Promise<string>}
    */
   async applyFilter(src, filter) {
