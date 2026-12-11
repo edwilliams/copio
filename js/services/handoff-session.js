@@ -512,7 +512,7 @@ export class HandoffSession {
     });
 
     const { token, url } = await host.startHost({
-      baseUrl: options.baseUrl || 'https://copio.netlify.app/scan',
+      baseUrl: options.baseUrl || 'https://copio.dev/scan',
       peerId: options.peerId || randomHandoffId('peer_'),
     });
 

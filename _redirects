@@ -1,0 +1,7 @@
+# Mobile handoff receiver
+/scan /docs/scan.html 200
+/scan/ /docs/scan.html 200
+
+# Interactive demo & theming playground
+/demo /demo/theming.html 200
+/demo/ /demo/theming.html 200

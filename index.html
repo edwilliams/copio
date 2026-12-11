@@ -1161,7 +1161,7 @@
                 <div class="phone-browser-bar">
                   <div class="phone-browser-url">
                     <span>🔒</span>
-                    <span id="simulated-phone-url">copio.netlify.app/scan</span>
+                    <span id="simulated-phone-url">copio.dev/scan</span>
                   </div>
                   <button type="button" class="phone-quick-sample-btn" id="btn-phone-sample" title="Feed realistic receipt into mobile phone scanner">
                     ✨ Sample
@@ -1390,7 +1390,7 @@
       licenseInput.addEventListener('input', (e) => applySandboxLicense(e.target.value));
     }
 
-    // Unregister any legacy PWA service workers so copio.netlify.app always serves fresh SDK assets
+    // Unregister any legacy PWA service workers so copio.dev always serves fresh SDK assets
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then((registrations) => {
         for (const reg of registrations) {

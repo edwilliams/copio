@@ -36,7 +36,7 @@ If your project or company is unable to comply with the copyleft obligations of 
 ## Acquiring a Commercial License
 
 To obtain a Copio Commercial License or discuss enterprise agreements:
-- **Website:** [https://copio.netlify.app](https://copio.netlify.app)
+- **Website:** [https://copio.dev](https://copio.dev)
 - **Contact:** `license@copio.dev` or `edwilliamsdevelopment@gmail.com`
 - **GitHub:** [https://github.com/edwilliams/copio](https://github.com/edwilliams/copio)
 

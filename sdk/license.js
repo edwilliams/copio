@@ -13,7 +13,7 @@
 import { verifyLicenseToken, LICENSE_PUBLIC_KEYS } from './license-token.js';
 import { BUILD_DATE } from './version.js';
 
-export const LICENSE_UPGRADE_URL = 'https://copio.netlify.app/#pricing';
+export const LICENSE_UPGRADE_URL = 'https://copio.dev/#pricing';
 
 /**
  * Numeric rank of each licence tier for >= comparison.

@@ -146,7 +146,7 @@ describe('CPO-091: <copio-handoff> Desktop Web Component', () => {
       fixtureContainer.appendChild(el);
 
       // Start host session and attach to component
-      const { token } = await hostSession.startHost({ baseUrl: 'https://copio.netlify.app/scan' });
+      const { token } = await hostSession.startHost({ baseUrl: 'https://copio.dev/scan' });
       el.attachSession(hostSession, token);
 
       expect(el.state).to.equal('waiting');

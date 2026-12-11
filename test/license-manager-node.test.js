@@ -100,7 +100,7 @@ describe('CPO-053: LicenseManager (client-side offline verification)', () => {
   it('detects expired-for-this-version keys, degrades to community, and logs renewal link', async () => {
     const pair = await generateLicenseKeyPair();
     const logger = createMockLogger();
-    const upgradeUrl = 'https://copio.netlify.app/#pricing';
+    const upgradeUrl = 'https://copio.dev/#pricing';
 
     LicenseManager.configure({
       publicKeys: { 'k-exp': pair.publicKeyBase64Url },

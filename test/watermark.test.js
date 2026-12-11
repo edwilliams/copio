@@ -55,7 +55,7 @@ describe('CPO-055: "Powered by Copio" Watermark in <copio-scanner>', () => {
 
     const link = watermark.querySelector('a.copio-watermark-link');
     expect(link).to.exist;
-    expect(link.getAttribute('href')).to.equal('https://copio.netlify.app');
+    expect(link.getAttribute('href')).to.equal('https://copio.dev');
     expect(link.getAttribute('target')).to.equal('_blank');
     expect(link.getAttribute('rel')).to.include('noopener');
   });
@@ -258,7 +258,7 @@ describe('CPO-055: "Powered by Copio" Watermark in <copio-handoff>', () => {
     expect(watermark.textContent.replace(/\s+/g, ' ').trim()).to.equal('Powered by Copio');
     const link = watermark.querySelector('a.copio-watermark-link');
     expect(link).to.exist;
-    expect(link.getAttribute('href')).to.equal('https://copio.netlify.app');
+    expect(link.getAttribute('href')).to.equal('https://copio.dev');
 
     const handoffRect = handoff.getBoundingClientRect();
     const wmRect = watermark.getBoundingClientRect();

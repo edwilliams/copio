@@ -154,7 +154,7 @@ describe('Headless HandoffSession Loopback Streaming Spike (CPO-090)', function 
     const chunkSize = 32 * 1024; // Test with 32 KB chunk size to ensure multi-chunk streaming
     const { host, sender, token, url } = await HandoffSession.createLoopbackPair({
       chunkSize,
-      baseUrl: 'https://copio.netlify.app/scan',
+      baseUrl: 'https://copio.dev/scan',
     });
 
     expect(token).to.exist;

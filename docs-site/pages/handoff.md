@@ -48,7 +48,7 @@ Set `transport="peer"` for real cross-device WebRTC handoff (the default `auto` 
 <copio-handoff
   theme="dark"
   transport="peer"
-  receiver-url="https://copio.netlify.app/docs/scan.html">
+  receiver-url="https://copio.dev/scan">
 </copio-handoff>
 ```
 

@@ -6,10 +6,9 @@ Whenever you complete a ticket:
 2. Commit changes on a dedicated feature branch (`feature/<TICKET-ID>`).
 3. If the `docs` submodule has changes, commit and push them to `origin master`.
 4. Automatically push the feature branch to `origin` and open a Pull Request using `gh pr create`.
-5. Verify both GitHub Actions checks and the Netlify Deploy Preview succeed before declaring complete:
+5. Verify both GitHub Actions checks and the Cloudflare Pages Deploy Preview succeed before declaring complete:
    - Verify CI checks pass using `gh pr checks`.
-   - Provide the user with the PR URL and the accompanying Netlify Deploy Preview URL:
-     `https://deploy-preview-<PR_NUMBER>--copio.netlify.app`
+   - Provide the user with the PR URL and the accompanying Cloudflare Pages Deploy Preview URL (e.g. `https://<branch>.copio.pages.dev` or the preview URL from the PR comment / `Cloudflare Pages` check).
    - Include simple, step-by-step instructions (in both the PR description and the completion response) on how to test the changes from a user's perspective, or explicitly note if user-facing UI testing isn't applicable (e.g. for research spikes, internal adapters, or CI/build-only changes) and how to verify it instead.
 
 ## `/goal` Execution Mode: Single Ticket (Default) vs. Continuous Loop
@@ -19,7 +18,7 @@ When invoked via `/goal`:
 2. **Single-Ticket Mode (Default — when no loop trigger is present)**:
    - Target: Resume active `feature/CPO-*` branch/PR if already open, or pick the next `todo` ticket from `docs/tickets/README.md` (or specific ticket if passed, e.g. `/goal CPO-015`).
    - Execute the **Ticket Completion & PR Workflow** above.
-   - Once the PR is open and verified green (CI passed and Netlify Preview URL reported), declare completion with `<!-- GOAL_COMPLETE -->` and **STOP immediately**.
+   - Once the PR is open and verified green (CI passed and Cloudflare Pages Preview URL reported), declare completion with `<!-- GOAL_COMPLETE -->` and **STOP immediately**.
    - **DO NOT** enter a polling loop for PR merge and **DO NOT** pick subsequent tickets.
 3. **Continuous Loop Mode (ONLY when loop trigger is present)**:
    - Perform the Single-Ticket workflow for the active or next ticket.
