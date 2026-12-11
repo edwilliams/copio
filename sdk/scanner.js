@@ -19,7 +19,7 @@ import { COPIO_EVENTS, dispatchCopioEvent } from './events.js';
 import { getFeatureLabel, LICENSE_UPGRADE_URL } from './license.js';
 import { setAssetBase } from '../js/utils/module-loader.js';
 
-const COPIO_SITE_URL = 'https://copio.netlify.app';
+const COPIO_SITE_URL = 'https://copio.dev';
 import { notify, setContainer, getContainer } from '../js/services/notify.js';
 import { scannerCss, getScannerStyleSheet, adoptScannerStyles } from './styles.js';
 import {

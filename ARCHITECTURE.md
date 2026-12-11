@@ -330,6 +330,6 @@ Per **CPO-031** and **ADR 0001**, `index.html` contains zero third-party classic
 
 ## Deployment & Feature Branches
 
-- **Main Branch**: `master` is deployed directly to production on Netlify.
-- **Feature Branches & Deploy Previews**: Work on tickets should be pushed to dedicated feature branches (`feature/CPO-xxx`) with a GitHub Pull Request. Netlify automatically creates an ephemeral **Deploy Preview** URL (e.g. `https://deploy-preview-12--copio.netlify.app`) for each PR, posting the link as a GitHub PR comment for live testing before merging into `master`.
+- **Main Branch**: `master` is deployed directly to production on Cloudflare Pages (`https://copio.dev`).
+- **Feature Branches & Deploy Previews**: Work on tickets should be pushed to dedicated feature branches (`feature/CPO-xxx`) with a GitHub Pull Request. Cloudflare Pages automatically creates an ephemeral **Deploy Preview** URL (e.g. `https://<branch>.copio.pages.dev`) for each PR, posting the link as a GitHub PR comment for live testing before merging into `master`.
 

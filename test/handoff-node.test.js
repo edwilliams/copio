@@ -81,7 +81,7 @@ test('HandoffSession loopback streaming: streams multi-page payload with 64KB ch
   const chunkSize = 32 * 1024;
   const { host, sender, token, url } = await HandoffSession.createLoopbackPair({
     chunkSize,
-    baseUrl: 'https://copio.netlify.app/scan',
+    baseUrl: 'https://copio.dev/scan',
   });
 
   assert.ok(token);
@@ -192,7 +192,7 @@ test('HandoffSession loopback streaming: streams multi-page payload with 64KB ch
 test('HandoffSession host rejects page_end when chunks are missing', async () => {
   const [hostTransport, senderTransport] = LoopbackTransport.createPair();
   const host = new HandoffSession({ role: 'host', transport: hostTransport });
-  const { token } = await host.startHost({ baseUrl: 'https://copio.netlify.app/scan' });
+  const { token } = await host.startHost({ baseUrl: 'https://copio.dev/scan' });
 
   // Manually perform sender ECDH handshake so we can craft a partial page transfer
   const senderKeys = await generateEcdhKeyPair();
@@ -264,7 +264,7 @@ test('HandoffSession host rejects page_end when chunks are missing', async () =>
 test('HandoffSession host rejects page_end on byte length mismatch', async () => {
   const [hostTransport, senderTransport] = LoopbackTransport.createPair();
   const host = new HandoffSession({ role: 'host', transport: hostTransport });
-  const { token } = await host.startHost({ baseUrl: 'https://copio.netlify.app/scan' });
+  const { token } = await host.startHost({ baseUrl: 'https://copio.dev/scan' });
 
   const senderKeys = await generateEcdhKeyPair();
   const senderPubKey = await exportPublicKey(senderKeys.publicKey);
@@ -329,7 +329,7 @@ test('HandoffSession host rejects page_end on byte length mismatch', async () =>
 
 test('HandoffSession state guards: startSender without transport and startHost on closed/connected session', async () => {
   const host = new HandoffSession({ role: 'host' });
-  const { token } = await host.startHost({ baseUrl: 'https://copio.netlify.app/scan' });
+  const { token } = await host.startHost({ baseUrl: 'https://copio.dev/scan' });
 
   // startSender without transport must throw without mutating state from 'idle'
   const sender = new HandoffSession({ role: 'sender' });

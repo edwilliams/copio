@@ -10,7 +10,7 @@ import { COPIO_EVENTS, dispatchCopioEvent } from './events.js';
 import { LicenseManager } from './license.js';
 import { loadQrCode } from '../js/utils/module-loader.js';
 
-const COPIO_SITE_URL = 'https://copio.netlify.app';
+const COPIO_SITE_URL = 'https://copio.dev';
 import {
   HandoffSession,
   LoopbackTransport,
@@ -604,7 +604,7 @@ export class CopioHandoff extends BaseElement {
     if (typeof location !== 'undefined' && location.href) {
       return `${location.origin}${location.pathname}`;
     }
-    return 'https://copio.netlify.app/scan';
+    return 'https://copio.dev/scan';
   }
 
   #bindSessionEvents(session) {

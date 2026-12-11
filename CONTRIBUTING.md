@@ -83,7 +83,7 @@ npm test             # Run unit and component integration tests
    - Run `npm run check:ci` and ensure all checks pass.
 4. **Submit a Pull Request**:
    - Open a PR against `master`.
-   - CI will run GitHub Actions checks and generate an ephemeral **Netlify Deploy Preview** URL (e.g. `https://deploy-preview-<PR_NUMBER>--copio.netlify.app`).
+   - CI will run GitHub Actions checks and generate an ephemeral **Cloudflare Pages Deploy Preview** URL (e.g. `https://<branch>.copio.pages.dev`).
    - Sign the CLA by commenting `I have read the CLA Document and I hereby sign the CLA` if prompted by the CLA Assistant.
 
 ---

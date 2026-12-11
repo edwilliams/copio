@@ -69,7 +69,7 @@
     "type": "git",
     "url": "git+https://github.com/edwilliams/copio.git"
   },
-  "homepage": "https://copio.netlify.app",
+  "homepage": "https://copio.dev",
   "keywords": [
     "copio",
     "scanner",
@@ -87,7 +87,8 @@
   "scripts": {
     "build": "npm run build --prefix scripts/bundle",
     "build:sdk": "node scripts/build-sdk.mjs",
-    "build:docs": "node scripts/build-docs.mjs",
+    "build:docs": "node scripts/build-docs.mjs && node scripts/build-site.mjs",
+    "build:site": "node scripts/build-site.mjs",
     "build:types": "node scripts/build-types.mjs",
     "lint": "oxlint",
     "typecheck": "node scripts/sync-vendor-types.mjs && tsc --noEmit",
